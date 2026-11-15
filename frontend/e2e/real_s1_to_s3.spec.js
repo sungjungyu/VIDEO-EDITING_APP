@@ -157,15 +157,28 @@ test('실제 API: 클립 2개 업로드 → 분석 완료, S3에 서버 단계�
   }
   console.log('S4 영상(L3):', await video.evaluate(v => `${v.currentTime.toFixed(1)}초`), '| 누를 수 있는 대사', lineCount);
 
-  // 실제 모드에는 렌더가 아직 없다: 안내만 뜨고 mock 렌더(S5)로 가지 않는다
-  await page.click('button:has-text("렌더 →")');
-  await expect(page.locator('.modal', { hasText: '렌더 연결은 11/22 예정' })).toBeVisible();
-  await page.click('.modal button:has-text("확인")');
-  await expect(page.locator('.miller')).toBeVisible();
-
   // AI로 목표 분량 채우기: 화면 임시 계산임을 문구로 알린다
   await page.click('button:has-text("AI로 목표 분량 채우기")');
   await expect(page.locator('text=임시 계산').first()).toBeVisible();
+
+  // 렌더: 켜진 L4 → 서버 계획(ranges) → 예상 길이 확인 → 렌더 → 가편집 화면에서 결과 재생
+  await page.click('button:has-text("렌더 →")');
+  const prep = page.locator('.modal', { hasText: '가편집 영상 만들기' });
+  await expect(prep.locator('text=예상 결과 길이')).toBeVisible({ timeout: 20_000 });
+  console.log('렌더 확인 창:', (await prep.innerText()).replace(/\s+/g, ' ').slice(0, 160));
+  await prep.locator('button:has-text("렌더 시작")').click();
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.locator('.app-step.current')).toContainText('④ 결과 확인');
+  const result = page.locator('.editor video');
+  await expect(result).toHaveAttribute('src', new RegExp(`/api/projects/${pid}/renders/.+_preview\.mp4`), { timeout: 180_000 });
+  await page.waitForFunction(() => { const v = document.querySelector('.editor video'); return v && v.readyState >= 1 && v.duration > 0; },
+    null, { timeout: 30_000 });
+  const plan = (await (await page.request.get(`${BASE}/api/projects/${pid}/plan`)).json()).plan;
+  expect(plan.selection.mode).toBe('ranges');
+  await expect(page.locator('.rt-seg')).toHaveCount(plan.keep.length);
+  console.log('가편집 결과:', await result.evaluate(v => `${v.duration.toFixed(2)}초`), '| 계획', plan.duration, '| 구간', plan.keep.length);
+  expect(Math.abs(await result.evaluate(v => v.duration) - plan.duration)).toBeLessThan(0.5);
+  await expect(page.locator('text=렌더 연결은 11/22 예정')).toHaveCount(0);
 
   // 렌더 완료 상태에서 예전 S5·S5-1 주소로 와도 가편집 화면으로 가고, mock 예시 데이터(과자 언박싱, 민수·경우, outro.mp4)는 없다
   await page.evaluate(() => {

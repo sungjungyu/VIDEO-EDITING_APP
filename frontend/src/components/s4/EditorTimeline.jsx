@@ -1,8 +1,6 @@
 import { fmtDuration } from '../../utils/format.js';
+import { colorOf, l2Groups } from '../../utils/groups.js';
 
-// 색은 L2(행동 흐름) 순서대로 4색을 돌려 쓴다 (L1이 하나뿐인 영상도 구간이 구분되게)
-const TOPIC_COLORS = ['--topic-1', '--topic-2', '--topic-3', '--topic-4'];
-const colorOf = (i) => `var(${TOPIC_COLORS[i % TOPIC_COLORS.length]})`;
 
 // info: 왼쪽 위 (선택 경로·안내), actions: 오른쪽 위 선택 합계 옆 버튼 (S4 하단 바를 없애고 여기로 옮겼다)
 export default function EditorTimeline({ treeData, selectionNodes, selection, selectedScene, totalSec, onSceneClick, info, actions }) {
@@ -20,7 +18,7 @@ export default function EditorTimeline({ treeData, selectionNodes, selection, se
   }
 
   // L2 묶음: L1 아래 자식들을 순서대로 이어 붙인 목록 (L1에 자식이 없으면 L1 자신)
-  const groups = topics.flatMap(t => (t.children?.length ? t.children : [t]));
+  const groups = l2Groups(topics);
   const allScenes = [];
   groups.forEach((g, i) => collectScenes(g, i, allScenes));
 

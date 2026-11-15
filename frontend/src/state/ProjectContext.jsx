@@ -96,6 +96,8 @@ export function ProjectProvider({ children }) {
   // 실제 API 모드: S2 요청(한 줄 설명·목표 분량)과 분석 작업 id. 새로고침해도 이어서 폴링한다
   const [request,        setRequest]        = useState(stored.request ?? null);
   const [analyzeJobId,   setAnalyzeJobId]   = useState(stored.analyzeJobId ?? null);
+  // 렌더 작업 id: START_RENDER에 실어 보내고, 가편집 화면이 폴링한다 (새로고침해도 이어서)
+  const [renderJobId,    setRenderJobId]    = useState(stored.renderJobId ?? null);
   // 화면 위에 한 번 보여 줄 안내 (예: 서버 재시작으로 프로젝트가 지워짐)
   const [notice,         setNotice]         = useState(null);
 
@@ -127,8 +129,8 @@ export function ProjectProvider({ children }) {
 
   // Persist status (+ clips for restart continuity) on every change
   useEffect(() => {
-    saveProject({ status, clips, request, analyzeJobId, analyzeError });
-  }, [status, clips, request, analyzeJobId, analyzeError]);
+    saveProject({ status, clips, request, analyzeJobId, analyzeError, renderJobId });
+  }, [status, clips, request, analyzeJobId, analyzeError, renderJobId]);
 
   // 새로고침 복원 (실제 API): 서버가 다시 켜져 프로젝트가 지워졌으면(404) S1로 돌려보내고 안내한다
   useEffect(() => {
@@ -201,6 +203,10 @@ export function ProjectProvider({ children }) {
       case 'CHANGE_SELECTION':
         if (payload) setSelection(payload);
         break;
+      case 'START_RENDER':
+        setRenderError(null);
+        setRenderJobId(payload?.jobId ?? null);
+        break;
       case 'RENDER_SUCCESS':
         setRenderError(null);
         break;
@@ -220,6 +226,7 @@ export function ProjectProvider({ children }) {
         setRenderError(null);
         setRequest(null);
         setAnalyzeJobId(null);
+        setRenderJobId(null);
         setNotice(null);
         if (!payload?.keepServer) deleteProject();
         break;
@@ -241,6 +248,7 @@ export function ProjectProvider({ children }) {
       analyzeError, renderError,
       request, setRequest,
       analyzeJobId, setAnalyzeJobId,
+      renderJobId,
       notice, setNotice,
       transition, navigate,
     }}>

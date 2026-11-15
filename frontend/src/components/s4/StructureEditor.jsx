@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { getTree, getSelection, autoCompress, saveSelection, USE_MOCK } from '../../api/index.js';
-import { RENDER_PLANNED } from '../common/NotConnected.jsx';
+import { getTree, getSelection, autoCompress, saveSelection, savePlanRanges, startRender, USE_MOCK } from '../../api/index.js';
 import { toggle, setLock, getTotalSec, applyAISelection, findNodePath } from '../../logic/selection.js';
 import { fmtDuration } from '../../utils/format.js';
 import MillerColumns from './MillerColumns.jsx';
@@ -18,7 +17,7 @@ export default function StructureEditor() {
   const [blockedMsg,   setBlockedMsg]   = useState('');
   const [aiLoading,    setAiLoading]    = useState(false);
   const [compressNote, setCompressNote] = useState('');      // 자동 채우기 결과 문구 (화면 임시 계산임을 알린다)
-  const [renderNotice, setRenderNotice] = useState(false);   // 실제 모드: 렌더 연결 전 안내
+  const [renderPrep,   setRenderPrep]   = useState(null);    // 렌더 확인 창: { loading } | { plan, issues } | { error }
 
   useEffect(() => {
     getTree().then(setTreeData);
@@ -113,6 +112,28 @@ export default function StructureEditor() {
   };
 
   const breadcrumb = selectedPath.filter(Boolean);
+
+  // 렌더 (실제 모드): 켜진 L4 → 서버 계획(selection.mode="ranges") → 예상 길이 확인 → 렌더 시작 → 가편집 화면
+  const renderErrors = (renderPrep?.issues ?? []).filter(i => i.level === 'error').map(i => i.message);
+  const prepareRender = async () => {
+    setRenderPrep({ loading: true });
+    try {
+      const view = await savePlanRanges(selection, treeData);
+      setRenderPrep({ plan: view.plan, issues: view.issues ?? [] });
+    } catch (e) {
+      setRenderPrep({ error: `편집 계획을 만들지 못했어요. (${e.message})` });
+    }
+  };
+  const beginRender = async () => {
+    setRenderPrep(p => ({ ...p, starting: true }));
+    try {
+      const job = await startRender('preview');
+      setRenderPrep(null);
+      transition('START_RENDER', { jobId: job.job_id });
+    } catch (e) {
+      setRenderPrep(p => ({ ...p, starting: false, error: `렌더를 시작하지 못했어요. (${e.message})` }));
+    }
+  };
   // 실제 모드에서 규칙 트리를 받았으면 (AI 목차 정리 실패) 안내한다. mock 트리에는 meta가 없다
   const treeNote = treeData?.notes?.[0]
     ?? (treeData?.meta?.source === 'rules' ? 'AI 목차 정리에 실패해 규칙으로 묶은 목차예요. 장소·흐름 이름이 거칠 수 있어요.' : null);
@@ -161,24 +182,43 @@ export default function StructureEditor() {
               <button onClick={handleAICompress} disabled={aiLoading}>
                 {aiLoading ? 'AI 분석 중…' : 'AI로 목표 분량 채우기'}
               </button>
-              <button className="btn-primary" onClick={() => (USE_MOCK ? transition('START_RENDER') : setRenderNotice(true))}>렌더 →</button>
+              <button className="btn-primary" onClick={USE_MOCK ? () => transition('START_RENDER') : prepareRender}>렌더 →</button>
             </>
           }
         />
       </div>
 
 
-      {renderNotice && (
+      {renderPrep && (
         <>
-          <div className="modal-dim" onClick={() => setRenderNotice(false)} />
+          <div className="modal-dim" onClick={() => !renderPrep.starting && setRenderPrep(null)} />
           <div className="modal">
-            <div style={{ padding: '16px 16px 12px', fontWeight: 600 }}>{RENDER_PLANNED}</div>
-            <div className="lb" style={{ padding: '0 16px 16px', lineHeight: 1.7 }}>
-              지금은 구조 편집까지 실제 서버와 연결되어 있어요. 고른 장면으로 영상을 만드는 렌더는 서버 연결 뒤에 열려요.
+            <div style={{ padding: '16px 16px 12px', fontWeight: 600 }}>가편집 영상 만들기</div>
+            <div style={{ padding: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {renderPrep.loading && <div className="lb">고른 장면으로 편집 계획을 계산하는 중…</div>}
+              {renderPrep.error && <div className="warn">{renderPrep.error}</div>}
+              {renderPrep.plan && (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '6px 12px' }}>
+                    <span className="lb">고른 장면</span><span>{fmtDuration(onTotal)} <span className="lb">(목표 {targetLabel})</span></span>
+                    <span className="lb">예상 결과 길이</span>
+                    <b>{fmtDuration(renderPrep.plan.duration)}
+                      {onTotal > 0 && <span className="lb" style={{ fontWeight: 400 }}> ({Math.round((renderPrep.plan.duration / onTotal - 1) * 100)}%)</span>}</b>
+                  </div>
+                  <div className="lb" style={{ lineHeight: 1.6 }}>
+                    고른 장면 안에서 AI가 자르기로 한 문장과 긴 쉼을 정리해서, 보통 고른 길이보다 10~15% 짧아져요.
+                    미리보기 화질(960×540)로 만들어요.
+                  </div>
+                  {renderErrors.length > 0 && <div className="warn">{renderErrors.join(' / ')}</div>}
+                </>
+              )}
             </div>
             <div className="bottom-bar">
-              <span />
-              <button className="btn-primary" onClick={() => setRenderNotice(false)}>확인</button>
+              <button onClick={() => setRenderPrep(null)} disabled={renderPrep.starting}>취소</button>
+              <button className="btn-primary" onClick={beginRender}
+                      disabled={!renderPrep.plan || renderErrors.length > 0 || renderPrep.starting}>
+                {renderPrep.starting ? '시작하는 중…' : '렌더 시작'}
+              </button>
             </div>
           </div>
         </>

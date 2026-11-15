@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { USE_MOCK } from '../../api/index.js';
+import { USE_MOCK, getJob, getRenderResult, getTree } from '../../api/index.js';
+import { keepSegments } from '../../utils/groups.js';
+import ProgressBar from '../common/ProgressBar.jsx';
 import { fmtDuration } from '../../utils/format.js';
 import ResultTimeline from './ResultTimeline.jsx';
 
@@ -21,9 +23,64 @@ function Player({ src, onTime, seekTo, emptyChildren }) {
   );
 }
 
-export default function EditorScreen({ result = null }) {
-  // result: { src, duration, segments, info } — 4번(렌더 연결)에서 채운다. 지금은 비어 있다
-  const { status, clips, navigate, transition, renderError, notice, setNotice } = useProject();
+const POLL_MS = 1500;
+
+/** 실제 모드: 렌더 중이면 작업을 폴링하고, 끝나면 결과(영상 + keep 구간)를 읽는다 */
+function useRenderResult(status, renderJobId, transition) {
+  const [job, setJob] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (USE_MOCK || status !== 'rendering' || !renderJobId) return;
+    let stopped = false, timer;
+    const tick = async () => {
+      try {
+        const j = await getJob(renderJobId);
+        if (stopped) return;
+        setJob(j);
+        if (j.status === 'done') { transition('RENDER_SUCCESS'); return; }
+        if (j.status === 'failed' || j.status === 'canceled') {
+          transition('RENDER_FAIL', { message: j.error || '렌더가 멈췄어요.' });
+          return;
+        }
+      } catch (e) {
+        if (stopped) return;
+        setError(e.status === 404 ? '렌더 작업을 찾을 수 없어요. 서버가 다시 시작됐을 수 있어요.' : `서버 연결 확인 중… (${e.message})`);
+      }
+      timer = setTimeout(tick, POLL_MS);
+    };
+    tick();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [status, renderJobId]);
+
+  useEffect(() => {
+    if (USE_MOCK || status !== 'rendered') { setResult(null); return; }
+    let stopped = false;
+    Promise.all([getRenderResult(), getTree().catch(() => ({ tree: [] }))])
+      .then(([r, tree]) => {
+        if (stopped || !r.render) return;
+        setResult({
+          src: r.src,
+          duration: r.render.duration,
+          segments: keepSegments(r.plan?.keep, tree.tree),
+          info: [
+            ['계획', fmtDuration(r.plan?.duration ?? 0)],
+            ['화질', `미리보기 ${r.render.width}×${r.render.height}`],
+            ['렌더', `${Math.round(r.render.elapsed_sec)}초`],
+          ],
+        });
+      })
+      .catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
+    return () => { stopped = true; };
+  }, [status]);
+
+  return { job, result, error };
+}
+
+export default function EditorScreen() {
+  const { status, clips, navigate, transition, renderError, notice, setNotice, renderJobId } = useProject();
+  const { job, result, error: loadError } = useRenderResult(status, renderJobId, transition);
   const [time, setTime] = useState(null);
   const [seekTo, setSeekTo] = useState(null);
   const totalSec = clips.reduce((s, c) => s + (c.duration ?? 0), 0);
@@ -45,7 +102,13 @@ export default function EditorScreen({ result = null }) {
       </>
     );
   } else if (status === 'rendering') {
-    empty = <div className="editor-empty-title">가편집 영상을 만드는 중…</div>;
+    empty = (
+      <>
+        <div className="editor-empty-title">가편집 영상을 만드는 중…</div>
+        <div style={{ width: 'min(360px, 80vw)' }}><ProgressBar percent={job?.progress ?? 0} height={8} /></div>
+        <div className="lb">{loadError ?? job?.message ?? '렌더 작업을 기다리는 중'} · {Math.floor(job?.progress ?? 0)}%</div>
+      </>
+    );
   } else if (status === 'render_failed') {
     empty = (
       <>
@@ -56,6 +119,8 @@ export default function EditorScreen({ result = null }) {
     );
   } else if (status === 'rendered' && USE_MOCK) {
     empty = <div className="editor-empty-title">mock 모드: 결과 영상 없음</div>;
+  } else if (status === 'rendered') {
+    empty = <div className="lb">{loadError ?? '결과를 불러오는 중…'}</div>;
   } else {
     const next = status === 'clips_ready' ? ['s2', '요청 쓰기'] : ['s4', '구조 편집으로'];
     empty = (

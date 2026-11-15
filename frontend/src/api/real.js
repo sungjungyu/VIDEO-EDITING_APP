@@ -167,6 +167,43 @@ export async function getJob(jobId) {
   return request('GET', `/jobs/${jobId}`);
 }
 
+// ── 렌더 (가편집 화면) ──
+
+/** 켜진 L4 → 시간 구간(ranges, 클립 초). 서버 selection.mode="ranges" 형식 */
+export function rangesFromSelection(selection, treeData) {
+  const out = [];
+  const walk = (nodes) => nodes.forEach(n => {
+    if (n.level === 'scene') {
+      if (selection?.nodes?.[n.id]?.state === 'on' && n.clip_id && n.clip_end > n.clip_start) {
+        out.push({ clip_id: n.clip_id, start: n.clip_start, end: n.clip_end, id: n.id });
+      }
+    } else walk(n.children ?? []);
+  });
+  walk(treeData?.tree ?? []);
+  return out;
+}
+
+/** 고른 구간을 계획으로 저장 → 서버가 계산한 계획(예상 길이 duration, keep, warnings)과 검사 결과 */
+export async function savePlanRanges(selection, treeData) {
+  const ranges = rangesFromSelection(selection, treeData);
+  return request('PUT', `/projects/${storedProjectId()}/plan`, {
+    selection: { mode: 'ranges', ranges, target_sec: selection?.target_sec ?? null },
+  });
+}
+
+/** 렌더 시작 → Job (미리보기 화질) */
+export async function startRender(quality = 'preview') {
+  return request('POST', `/projects/${storedProjectId()}/render`, { quality });
+}
+
+/** 가편집 화면에 띄울 결과: 가장 최근 렌더 + 계획(keep) */
+export async function getRenderResult() {
+  const pid = storedProjectId();
+  const [project, view] = await Promise.all([request('GET', `/projects/${pid}`), request('GET', `/projects/${pid}/plan`)]);
+  const render = project.renders?.[0] ?? null;          // 서버 목록은 최신이 앞
+  return { render, plan: view.plan, src: render ? `${BASE}/projects/${pid}/renders/${render.file}` : null };
+}
+
 /** 클립 미리보기 영상(proxy) 주소 — S4 상세 패널 재생용 (Range 요청 지원) */
 export function clipProxyUrl(clipId) {
   return `${BASE}/projects/${storedProjectId()}/clips/${clipId}/proxy`;
