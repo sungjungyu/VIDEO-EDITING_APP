@@ -85,11 +85,13 @@ def boundary_diff(enabled: list[dict], beats: list[dict], chosen: list[str]) -> 
     return {"added_sec": round(added, 2), "dropped_sec": round(dropped, 2)}
 
 
-def scenario(api: httpx.Client, pid: str, name: str, enabled: list[dict], beats: list[dict], mode: str = "manual") -> dict:
+def scenario(api: httpx.Client, pid: str, name: str, enabled: list[dict], beats: list[dict],
+             mode: str = "manual") -> dict:
     """mode manual: L4 → Beat 변환 (가). mode all: Beat 없이 전체 (비교용, 모든 L4를 켰을 때만 의미)."""
     target = round(sum(u["end"] - u["start"] for u in enabled), 2)
     chosen = l4_to_beats(enabled, beats) if mode == "manual" else []
-    beat_sec = round(sum(b["end"] - b["start"] for b in beats if b["beat_id"] in chosen), 2) if mode == "manual" else target
+    beat_sec = (round(sum(b["end"] - b["start"] for b in beats if b["beat_id"] in chosen), 2)
+                if mode == "manual" else target)
     diff = boundary_diff(enabled, beats, chosen) if mode == "manual" else {"added_sec": 0.0, "dropped_sec": 0.0}
     view = api.put(f"/projects/{pid}/plan", json={"selection": {
         "mode": mode, "beat_ids": chosen, "target_sec": target}}).raise_for_status().json()
@@ -126,7 +128,8 @@ def main() -> None:
         api.patch(f"/projects/{pid}", json={"timeline": [c["clip_id"] for c in up["clips"]]}).raise_for_status()
         job = wait_job(api, api.post(f"/projects/{pid}/analyze", json={"profile": {}}).raise_for_status().json())
         usage = job["metrics"].get("ai_usage", {})
-        print(f"프로젝트 {pid} · 분석 {job['status']} · Gemini {usage.get('requests')}회 (캐시 {usage.get('cache_hits')})")
+        print(f"프로젝트 {pid} · 분석 {job['status']} · "
+              f"Gemini {usage.get('requests')}회 (캐시 {usage.get('cache_hits')})")
         if job["status"] != "done":
             raise SystemExit(job.get("error"))
         tree = api.get(f"/projects/{pid}/tree", params={"ai": "true"}).raise_for_status().json()
@@ -138,7 +141,8 @@ def main() -> None:
                    scenario(api, pid, "모든 L4 켬 (비교: mode all)", units, beats, mode="all"),
                    scenario(api, pid, "L4 하나 걸러 켬 (가: Beat 변환)", units[::2], beats)]
 
-    print("\n| 시나리오 | 켠 L4 | 목표(L4 합) | Beat 수·합 | 경계 차이(더해짐/빠짐) | 계획 길이 | 렌더 길이 | 목표 대비 오차 | 렌더 시간 |")
+    print("\n| 시나리오 | 켠 L4 | 목표(L4 합) | Beat 수·합 | 경계 차이(더해짐/빠짐) | 계획 길이 | 렌더 길이 "
+          "| 목표 대비 오차 | 렌더 시간 |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for r in results:
         if "error" in r:
