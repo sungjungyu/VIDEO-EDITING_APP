@@ -20,7 +20,7 @@ test('실제 API: 서버에서 프로젝트가 사라졌으면(서버 재시작)
   await page.goto(BASE + '/#s4');
   await page.reload();   // 해시만 바뀌면 다시 로드되지 않는다
   await expect(page.locator('text=서버가 다시 시작되어')).toBeVisible();
-  await expect(page.locator('text=촬영 클립')).toBeVisible();
+  await expect(page.locator('text=편집할 영상을 가져와 시작하세요')).toBeVisible();   // 처음 화면 = 빈 가편집 화면
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vibecut_project')).status)).toBe('created');
 });
 
@@ -40,6 +40,8 @@ test('실제 API: 클립 2개 업로드 → 분석 완료, S3에 서버 단계�
   await page.reload();
 
   // S1: 업로드 → 클립 카드 2개
+  // 빈 가편집 화면에서 [영상 가져오기] → ① 영상 올리기
+  await page.click('button:has-text("영상 가져오기")');
   await page.locator('input[type=file]').setInputFiles(CLIPS);
   await expect(page.locator('.clip-card:not(.add-card)')).toHaveCount(CLIPS.length, { timeout: 120_000 });
   await page.click('button:has-text("다음: 요청 →")');
@@ -165,14 +167,14 @@ test('실제 API: 클립 2개 업로드 → 분석 완료, S3에 서버 단계�
   await page.click('button:has-text("AI로 목표 분량 채우기")');
   await expect(page.locator('text=임시 계산').first()).toBeVisible();
 
-  // 저장된 상태가 렌더 완료여도 S5·S5-1 예시 데이터(과자 언박싱, 민수·경우, outro.mp4)는 보이지 않는다
+  // 렌더 완료 상태에서 예전 S5·S5-1 주소로 와도 가편집 화면으로 가고, mock 예시 데이터(과자 언박싱, 민수·경우, outro.mp4)는 없다
   await page.evaluate(() => {
     const p = JSON.parse(localStorage.getItem('vibecut_project'));
     localStorage.setItem('vibecut_project', JSON.stringify({ ...p, status: 'rendered' }));
   });
   for (const screen of ['s51', 's5']) {
     await page.goto(`${BASE}/?open=${screen}#${screen}`);     // 쿼리를 바꿔 새로 연다 (해시만 바꾸면 지금 상태로 되돌아감)
-    await expect(page.locator('text=렌더 연결은 11/22 예정이에요').first()).toBeVisible();
+    await expect(page.locator('.editor')).toBeVisible();
     for (const mockText of ['과자', '민수', 'outro.mp4', '편집 완료']) {
       await expect(page.locator(`text=${mockText}`)).toHaveCount(0);
     }

@@ -3,7 +3,6 @@ import { useProject } from '../../state/ProjectContext.jsx';
 import { getProgress, getSelection, getTree, startAnalysis, getJob, getAnalysis, USE_MOCK } from '../../api/index.js';
 import { geminiCost, fmtKrw, combinedCost } from '../../utils/cost.js';
 import { fmtMinSec, fmtDuration } from '../../utils/format.js';
-import TopBar from '../common/TopBar.jsx';
 import BottomBar from '../common/BottomBar.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 import Chip from '../common/Chip.jsx';
@@ -292,7 +291,6 @@ export default function AnalyzingScreen() {
     const failedClips = analyzeError?.failedClips ?? [];
     return (
       <div className="app-shell">
-        <TopBar />
         <div className="progress-wrap" style={{ flex: 1, overflowY: 'auto' }}>
           <div className="progress-title" style={{ color: 'var(--color-danger)' }}>분석 실패</div>
           <div className="lb" style={{ marginBottom: 8, whiteSpace: 'pre-wrap' }}>
@@ -323,11 +321,11 @@ export default function AnalyzingScreen() {
 
   return (
     <div className="app-shell">
-      <TopBar rightContent={`경과 ${fmtMinSec(elapsed)}`} />
 
       <div className="progress-wrap" style={{ flex: 1, overflowY: 'auto' }}>
         <div className="progress-title">
-          {percent >= 100 ? '③ 분석 완료' : <>③ 분석 중<span className="dots">…</span></>}
+          {percent >= 100 ? '② AI 분석 완료' : <>② AI 분석 중<span className="dots">…</span></>}
+          <span className="lb" style={{ marginLeft: 10, fontWeight: 400 }}>경과 {fmtMinSec(elapsed)}</span>
         </div>
 
         <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>

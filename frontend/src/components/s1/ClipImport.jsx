@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
 import { getClips, uploadClips, removeClip, reorderClips, ProjectGoneError, USE_MOCK } from '../../api/index.js';
 import { fmtDuration, fmtAspect } from '../../utils/format.js';
-import TopBar from '../common/TopBar.jsx';
 import BottomBar from '../common/BottomBar.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 import ClipCard from './ClipCard.jsx';
@@ -115,7 +114,6 @@ export default function ClipImport() {
 
   return (
     <div className="app-shell">
-      <TopBar rightContent={USE_MOCK ? '프로젝트: 밤 브이로그' : 'VIBE CUT'} />
 
       <div
         style={{ padding: 16, flex: 1, overflowY: 'auto' }}

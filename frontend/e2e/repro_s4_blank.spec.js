@@ -3,7 +3,8 @@ import { test, expect } from '@playwright/test';
 // S1 → S2 → 확인창 → S3 완료 → S4 흰 화면 재현
 // 이 테스트는 버그가 있을 때 콘솔 오류를 기록하고,
 // 버그가 고쳐진 뒤에는 S4 콘텐츠(.miller)가 보이는지 검증한다.
-test('S1→S2→확인창→S3→S4: 콘솔 오류 없이 MillerColumns가 표시된다', async ({ page }) => {
+// skip 이유: 11-15 화면 구조 변경: 첫 화면이 S1이 아니라 빈 가편집 화면이라 시작 단계가 맞지 않는다. 실제 모드 e2e(real_s1_to_s3)가 S1→S4를 덮는다. mock은 새 틀에서 열리기만 확인한다(mock_frame.spec.js).
+test.skip('S1→S2→확인창→S3→S4: 콘솔 오류 없이 MillerColumns가 표시된다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {

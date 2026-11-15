@@ -4,7 +4,6 @@ import { getTree, getSelection, autoCompress, saveSelection, USE_MOCK } from '..
 import { RENDER_PLANNED } from '../common/NotConnected.jsx';
 import { toggle, setLock, getTotalSec, applyAISelection, findNodePath } from '../../logic/selection.js';
 import { fmtDuration } from '../../utils/format.js';
-import TopBar from '../common/TopBar.jsx';
 import MillerColumns from './MillerColumns.jsx';
 import DetailPanel from './DetailPanel.jsx';
 import EditorTimeline from './EditorTimeline.jsx';
@@ -33,10 +32,6 @@ export default function StructureEditor() {
   const targetSec  = selection?.target_sec;
   const targetLabel = targetSec != null ? fmtDuration(targetSec) : '—';
   const onTotal    = getTotalSec(selNodes, treeData ?? { tree: [] });
-
-  const warningColor = targetSec != null && onTotal > 0 && Math.abs(onTotal - targetSec) / targetSec > 0.1
-    ? 'var(--color-warning)'
-    : undefined;
 
   const updateNodes = useCallback((newNodes) => {
     const newSel = { ...selection, nodes: newNodes };
@@ -124,13 +119,6 @@ export default function StructureEditor() {
 
   return (
     <div className="app-shell fill">
-      <TopBar
-        rightContent={
-          <span style={{ color: warningColor }}>
-            선택 <b>{fmtDuration(onTotal)}</b> / 목표 {targetLabel}
-          </span>
-        }
-      />
 
       <div style={{ flex: 1, display: 'grid', gridTemplateRows: '1fr auto', overflow: 'hidden' }}>
         <div style={{ display: 'grid', gridTemplateColumns: bigView ? '24% 76%' : '60% 40%', overflow: 'hidden' }}>

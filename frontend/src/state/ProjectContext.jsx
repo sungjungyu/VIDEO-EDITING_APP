@@ -3,26 +3,28 @@ import { getProjectSync, saveProject, checkProject, deleteProject, USE_MOCK } fr
 
 const ProjectContext = createContext(null);
 
+// 화면: editor(가편집, 시작·결과 화면) · s1(영상 올리기) · s2(요청) · s3(AI 분석) · s4(구조 편집)
+// 11-15 미팅: 빈 가편집 화면에서 시작하고, 렌더 진행·결과도 가편집 화면에서 본다 (S5·S5-1 화면 삭제)
 export const STATUS_TO_SCREEN = {
-  created:        's1',
+  created:        'editor',
   clips_ready:    's2',
   analyzing:      's3',
   analyze_failed: 's3',
   analyzed:       's4',
-  rendering:      's5',
-  render_failed:  's5',
-  rendered:       's51',
+  rendering:      'editor',
+  render_failed:  'editor',
+  rendered:       'editor',
 };
 
 const ALLOWED_SCREENS = {
-  created:        ['s1'],
-  clips_ready:    ['s1', 's2'],
+  created:        ['editor', 's1'],
+  clips_ready:    ['editor', 's1', 's2'],
   analyzing:      ['s3'],
   analyze_failed: ['s3'],
-  analyzed:       ['s1', 's2', 's3', 's4'],  // s3: 분석 완료 후 화면에 머물 수 있음
-  rendering:      ['s5'],
-  render_failed:  ['s5'],
-  rendered:       ['s1', 's2', 's4', 's5', 's51'],  // s5: 렌더 완료 후 화면에 머물 수 있음
+  analyzed:       ['editor', 's1', 's2', 's3', 's4'],  // s3: 분석 완료 후 화면에 머물 수 있음
+  rendering:      ['editor'],
+  render_failed:  ['editor', 's4'],
+  rendered:       ['editor', 's1', 's2', 's4'],
 };
 
 // state × action → next state
@@ -67,11 +69,11 @@ const ACTION_SCREEN = {
   RETRY_ANALYZE:    's3',
   SKIP_CLIP:        's3',
   CHANGE_CLIPS:     's1',
-  START_RENDER:     's5',
-  RENDER_FAIL:      's5',
+  START_RENDER:     'editor',
+  RENDER_FAIL:      'editor',
   CANCEL_RENDER:    's4',
   BACK_TO_EDITOR:   's4',
-  RESET:            's1',
+  RESET:            'editor',
 };
 
 export function ProjectProvider({ children }) {
@@ -79,8 +81,8 @@ export function ProjectProvider({ children }) {
   const initStatus = stored.status ?? 'created';
   const initScreen = (() => {
     const hash    = window.location.hash.slice(1);
-    const allowed = ALLOWED_SCREENS[initStatus] ?? ['s1'];
-    return allowed.includes(hash) ? hash : (STATUS_TO_SCREEN[initStatus] ?? 's1');
+    const allowed = ALLOWED_SCREENS[initStatus] ?? ['editor'];
+    return allowed.includes(hash) ? hash : (STATUS_TO_SCREEN[initStatus] ?? 'editor');
   })();
 
   const [status,         setStatus]         = useState(initStatus);
@@ -111,12 +113,12 @@ export function ProjectProvider({ children }) {
   useEffect(() => {
     const onHash = () => {
       const hash    = window.location.hash.slice(1);
-      const allowed = ALLOWED_SCREENS[statusRef.current] ?? ['s1'];
+      const allowed = ALLOWED_SCREENS[statusRef.current] ?? ['editor'];
       if (allowed.includes(hash)) {
         setCurrentScreen(hash);
       } else {
         // redirect to the canonical screen for this status
-        window.location.hash = STATUS_TO_SCREEN[statusRef.current] ?? 's1';
+        window.location.hash = STATUS_TO_SCREEN[statusRef.current] ?? 'editor';
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -142,7 +144,7 @@ export function ProjectProvider({ children }) {
 
   // navigate: moves to a screen without changing status (must be in ALLOWED_SCREENS)
   const navigate = useCallback((screen) => {
-    const allowed = ALLOWED_SCREENS[statusRef.current] ?? ['s1'];
+    const allowed = ALLOWED_SCREENS[statusRef.current] ?? ['editor'];
     if (!allowed.includes(screen)) {
       console.warn(`[navigate] screen "${screen}" not allowed in status "${statusRef.current}"`);
       return;

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 // 시연 전 전체 흐름 검증: S1 → S2 → 확인창 → S3 → S4 → S5 → S5-1
-test('S1→S5-1 전체 흐름: 각 화면이 순서대로 표시된다', async ({ page }) => {
+// skip 이유: 11-15 화면 구조 변경: 첫 화면이 빈 가편집 화면이 되고 S5(렌더)·S5-1(결과) 화면을 없앴다. 이 흐름(S1→S5-1)은 더 이상 없다. mock은 새 틀에서 열리기만 확인한다(mock_frame.spec.js).
+test.skip('S1→S5-1 전체 흐름: 각 화면이 순서대로 표시된다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {

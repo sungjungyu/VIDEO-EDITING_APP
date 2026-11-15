@@ -424,3 +424,53 @@ details summary { cursor: pointer; font-size: 12px; color: var(--color-text-mute
 
 /* 켜고 끄는 버튼이 켜진 상태 (S4 크게 보기): 선택 상태라 강조색 */
 .btn-toggle-on { border-color: var(--color-accent); background: var(--color-accent-bg); }
+
+/* ── 위쪽 고정 바 + 아래 교체 (11-15 미팅 화면 구조) ── */
+:root { --header-h: 52px; }
+.app-frame { min-height: 100vh; }
+.app-header {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50;
+  height: var(--header-h);
+  display: flex; align-items: center; gap: 18px;
+  padding: 0 20px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.app-brand { display: flex; align-items: center; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.app-steps { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; color: var(--color-text-subtle); }
+.app-step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.app-step.done { color: var(--color-text-muted); }
+.app-step.current { color: var(--color-text); font-weight: 700; }
+.app-step-sep { color: var(--color-text-subtle); margin: 0 6px; }
+.app-header-right { margin-left: auto; }
+.app-main { padding: 0 16px; }
+.app-shell.fill { height: calc(100vh - var(--header-h) - 32px); }
+
+/* ── 가편집 화면: 플레이어 + 타임라인 (A안 web/ 배치 참고), 오른쪽 영상 정보 ── */
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) 280px; }
+.editor-main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; border-right: 1px solid var(--color-border); }
+.editor-player { background: var(--color-video); display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
+.editor-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.editor-player-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 24px; max-width: 460px; }
+.editor-empty-title { font-size: 17px; font-weight: 700; }
+.editor-side { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; overflow-y: auto; }
+.editor-info { display: grid; grid-template-columns: 56px 1fr; gap: 6px 10px; margin: 0; font-size: 12px; }
+.editor-info dt { color: var(--color-text-muted); }
+.editor-info dd { margin: 0; }
+.editor-planned { display: flex; flex-direction: column; gap: 6px; }
+.editor-side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.btn-icon { width: 28px; height: 28px; padding: 0; }
+
+/* 결과 타임라인 */
+.rt { border-top: 1px solid var(--color-border); padding: 8px 14px 12px; }
+.rt-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.rt-scroll { overflow-x: auto; }
+.rt-content { min-width: 100%; }
+.rt-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; }
+.rt-label { font-size: 11px; color: var(--color-text-subtle); }
+.rt-ruler { position: relative; height: 18px; }
+.rt-tick { position: absolute; top: 0; font-size: 10px; color: var(--color-text-subtle); transform: translateX(-2px); white-space: nowrap; }
+.rt-track { position: relative; height: 40px; border-radius: 6px; background: var(--color-video); border: 1px solid var(--color-border); cursor: pointer; overflow: hidden; }
+.rt-track[data-empty] { cursor: default; display: flex; align-items: center; justify-content: center; }
+.rt-seg { position: absolute; top: 4px; bottom: 4px; border-radius: 3px; border-right: 1px solid var(--color-video); }
+.rt-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--color-text); pointer-events: none; }

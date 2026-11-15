@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
 import { getJudgmentRules, getExecutionRules, USE_MOCK } from '../../api/index.js';
 import { fmtDuration, fmtMinSec } from '../../utils/format.js';
-import TopBar from '../common/TopBar.jsx';
 import BottomBar from '../common/BottomBar.jsx';
 import ConfirmModal from '../s2_1/ConfirmModal.jsx';
 
@@ -49,7 +48,6 @@ export default function RequestScreen() {
 
   return (
     <div className="app-shell" style={{ position: 'relative' }}>
-      <TopBar rightContent={`클립 ${clips.length}개 · ${fmtDuration(totalSec)}`} />
 
       <div className="split" style={{ gridTemplateColumns: 'min(720px, 100%)', justifyContent: 'center', flex: 1, overflowY: 'auto' }}>
         {/* 왼쪽: 기획 */}
