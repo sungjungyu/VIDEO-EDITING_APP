@@ -22,9 +22,24 @@ def _clamp(value: float, lo: float, hi: float) -> float:
     return lo if not math.isfinite(value) else max(lo, min(hi, value))
 
 
+class TimeRange(BaseModel):
+    """남길 시간 구간 하나 (클립 초). 화면의 4단 트리 L4 같은 '비트가 아닌 단위'로 고를 때 쓴다."""
+    clip_id: str = Field(min_length=1)
+    start: float = Field(ge=0)
+    end: float
+    id: str = ""                    # 화면 쪽 출처 (L4 id 등). 계획 계산에는 안 쓴다
+
+    @model_validator(mode="after")
+    def _end_after_start(self) -> TimeRange:
+        if not math.isfinite(self.end) or self.end <= self.start:
+            raise ValueError(f"구간 끝({self.end})이 시작({self.start})보다 커야 합니다.")
+        return self
+
+
 class Selection(BaseModel):
-    """어떤 비트(편집 단위)를 쓸지. all=전체, manual=사용자가 체크, auto=AI 가편집."""
-    mode: Literal["all", "manual", "auto"] = "all"
+    """어떤 비트(편집 단위)를 쓸지. all=전체, manual=사용자가 체크, auto=AI 가편집,
+    ranges=시간 구간을 직접 (비트와 상관없이 ranges만 쓴다)."""
+    mode: Literal["all", "manual", "auto", "ranges"] = "all"
     beat_ids: list[str] = Field(default_factory=list)
     target_sec: float | None = None
     user_prompt: str = ""
@@ -32,6 +47,7 @@ class Selection(BaseModel):
     reasons: dict[str, str] = Field(default_factory=dict)
     scores: dict[str, float] = Field(default_factory=dict)
     ai_beat_ids: list[str] = Field(default_factory=list)
+    ranges: list[TimeRange] = Field(default_factory=list)     # mode="ranges"일 때만 쓴다
 
 
 class StyleSpec(BaseModel):

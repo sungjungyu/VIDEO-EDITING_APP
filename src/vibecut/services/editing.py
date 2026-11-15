@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from ..ai.client import GeminiClient
 from ..domain.models import (
+    ClipInfo,
     EditPlan,
     LineDecision,
     MusicSpec,
@@ -22,6 +23,7 @@ from ..domain.models import (
     Project,
     Selection,
     StyleSpec,
+    TimeRange,
 )
 from ..editing.planner import compile_plan, effective_decisions
 from ..editing.revise import revise as revise_lines
@@ -63,12 +65,44 @@ def edit_plan(store: ProjectStore, project_id: str,
         return project, recompile_and_save(store, project, plan)
 
 
+RANGE_END_TOLERANCE = 0.05   # 클립 길이를 이만큼(초)까지 넘는 끝은 반올림 차이로 보고 클립 끝으로 맞춘다
+
+
+def normalize_ranges(selection: Selection, clips: list[ClipInfo]) -> Selection:
+    """mode="ranges" 검사·정리: 타임라인에 없는 clip_id, 클립 길이를 넘는 끝은 BadRequest(API 422).
+    (start ≥ end, 음수 시작은 TimeRange 모델이 먼저 422로 막는다.)
+    같은 클립에서 겹치거나 맞닿은 구간은 합치고(합친 구간의 id는 ','로 이음), 순서는 타임라인의 클립 순 → 시간 순."""
+    order = {c.clip_id: i for i, c in enumerate(clips)}
+    duration = {c.clip_id: c.duration for c in clips}
+    problems = []
+    for r in selection.ranges:
+        if r.clip_id not in order:
+            problems.append(f"타임라인에 없는 클립 '{r.clip_id}'")
+        elif r.end > duration[r.clip_id] + RANGE_END_TOLERANCE:
+            problems.append(f"'{r.clip_id}' 구간 끝 {r.end:.2f}초가 클립 길이 {duration[r.clip_id]:.2f}초를 넘음")
+    if problems:
+        raise BadRequest("잘못된 구간: " + " / ".join(problems[:3]))
+    merged: list[TimeRange] = []
+    for r in sorted(selection.ranges, key=lambda r: (order[r.clip_id], r.start, r.end)):
+        end = min(r.end, duration[r.clip_id])
+        last = merged[-1] if merged else None
+        if last is not None and last.clip_id == r.clip_id and r.start <= last.end + 1e-6:
+            ids = [i for i in (last.id.split(",") if last.id else []) + ([r.id] if r.id else []) if i]
+            merged[-1] = last.model_copy(update={"end": max(last.end, end), "id": ",".join(dict.fromkeys(ids))})
+        else:
+            merged.append(r.model_copy(update={"end": end}))
+    return selection.model_copy(update={"ranges": merged})
+
+
 def update_plan(store: ProjectStore, project_id: str, selection: Selection | None = None,
                 lines: dict[str, LineDecision] | None = None, styles: dict[str, StyleSpec] | None = None,
                 output: OutputSpec | None = None, options: PlanOptions | None = None,
                 music: MusicSpec | None = None) -> tuple[Project, EditPlan]:
     """주어진 사용자 값만 바꾼다 (실행취소·다시실행도 이 함수로 이전 값을 통째로 되돌린다)."""
     def change(plan: EditPlan):
+        nonlocal selection
+        if selection is not None and selection.mode == "ranges":
+            selection = normalize_ranges(selection, store.get(project_id).timeline_clips())
         for name, value in (("selection", selection), ("lines", lines), ("styles", styles), ("output", output),
                             ("options", options), ("music", music)):
             if value is not None:

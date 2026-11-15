@@ -144,6 +144,7 @@
    "beat_ids",
    "locked_ids",
    "mode",
+   "ranges",
    "reasons",
    "scores",
    "target_sec",
@@ -170,6 +171,12 @@
    "size",
    "version",
    "weight"
+  ],
+  "TimeRange": [
+   "clip_id",
+   "end",
+   "id",
+   "start"
   ],
   "ValidationError": [
    "ctx",

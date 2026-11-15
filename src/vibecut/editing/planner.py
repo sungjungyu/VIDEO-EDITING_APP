@@ -49,7 +49,15 @@ def effective_decisions(plan: EditPlan, analysis: Analysis | None) -> dict[str, 
 
 
 def selected_ranges(plan: EditPlan, analysis: Analysis | None) -> dict[str, list[Interval]] | None:
-    """고른 비트의 클립별 구간 (클립 초). None이면 '전체 사용'."""
+    """고른 구간의 클립별 목록 (클립 초, 겹치면 합침). None이면 '전체 사용'.
+    mode="ranges": selection.ranges를 그대로 (비트를 보지 않는다). 그 뒤 처리는 다른 mode와 같다:
+    plan_clip이 클립 사용 범위로 자르고, 경계가 문장 중간이면 _fix_boundaries 규칙(문장 가운데가 구간 안이고
+    남기는 문장이면 문장 끝까지 넓히고, 아니면 문장을 뺀다), 컷 판단·쉼 줄이기·자막·효과를 똑같이 적용한다."""
+    if plan.selection.mode == "ranges":
+        out: dict[str, list[Interval]] = {}
+        for r in plan.selection.ranges:
+            out.setdefault(r.clip_id, []).append((r.start, r.end))
+        return {cid: merge(ranges) for cid, ranges in out.items()}
     if plan.selection.mode == "all" or analysis is None or not analysis.beats:
         return None
     beats = beats_by_id(analysis.beats)
