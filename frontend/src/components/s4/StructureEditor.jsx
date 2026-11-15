@@ -141,8 +141,8 @@ export default function StructureEditor() {
   return (
     <div className="app-shell fill">
 
-      <div style={{ flex: 1, display: 'grid', gridTemplateRows: '1fr auto', overflow: 'hidden' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: bigView ? '24% 76%' : '60% 40%', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'minmax(0, 1fr) auto', overflow: 'hidden' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: bigView ? '24% 76%' : '60% 40%', gridTemplateRows: 'minmax(0, 1fr)', minHeight: 0, overflow: 'hidden' }}>
           <MillerColumns
             treeData={treeData}
             selectedPath={selectedPath}

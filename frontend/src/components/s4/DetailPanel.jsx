@@ -7,7 +7,8 @@ const LEVEL_NAMES = { topic: '장소·사건', task: '일', situation: '상황',
 // 미리보기 화면 비율 (렌더와 무관): 원본은 영상 그대로, 나머지는 가운데 기준으로 잘라 보여 준다
 const ASPECTS = [['original', '원본'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1']];
 const PREVIEW_HEIGHT = 220;
-const BIG_PREVIEW_HEIGHT = 'min(52vh, 460px)';   // 크게 보기
+// 크게 보기: 낮은 화면에서도 상세 칸 안에 들어가게 (위쪽 바·여백·제목·비율 버튼·타임라인을 뺀 높이, 최대 460px)
+const BIG_PREVIEW_HEIGHT = 'max(180px, min(calc(100vh - 380px), 460px))';
 const PROXY_RETRIES = 40;        // 3초 × 40 = 2분까지 proxy가 만들어지기를 기다린다
 const PROXY_RETRY_MS = 3000;
 
