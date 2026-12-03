@@ -14,6 +14,7 @@
     SCENE_MODEL               영상 장면 이해 (gemini-3.5-flash-lite)
     STT_ENGINE                auto | gemini | whisper-local | energy
     SCENE_ENGINE              auto | gemini | local
+    SCENE_CHUNK_SEC           장면 분석 조각 길이 초 (300). 긴 클립을 조각마다 Gemini에 보낸다. 0이면 통째로
     WHISPER_MODEL             로컬 Whisper 크기 (small)
     WHISPER_INITIAL_PROMPT    로컬 Whisper 안내 문구 (고유명사·숫자 표기 안내)
     FFMPEG_BIN                ffmpeg 실행 파일 (없으면 PATH → imageio-ffmpeg 내장)
@@ -122,6 +123,7 @@ class Settings:
     analyze_workers: int
     render_workers: int
     judge_mode: str = "all"          # 컷 판단: all(모든 문장을 Gemini에) / hybrid(애매한 문장만) — vibecut bench로 비교
+    scene_chunk_sec: float = 300.0   # 장면 분석 조각 길이 (0이면 클립을 통째로 보낸다)
 
     @property
     def ai_live(self) -> bool:
@@ -195,6 +197,7 @@ def load_settings(**overrides) -> Settings:
         analyze_workers=_env_int("VIBECUT_ANALYZE_WORKERS", 1, dotenv),
         render_workers=_env_int("VIBECUT_RENDER_WORKERS", 1, dotenv),
         judge_mode=_judge_mode(_env("VIBECUT_JUDGE_MODE", "all", dotenv)),
+        scene_chunk_sec=max(0.0, _env_float("SCENE_CHUNK_SEC", 300.0, dotenv)),
     )
     values.update(overrides)
     return Settings(**values)

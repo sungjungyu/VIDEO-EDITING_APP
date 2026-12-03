@@ -62,12 +62,15 @@ def make_proxy(src: str | Path, dst: str | Path, info: MediaInfo, short_side: in
     os.replace(tmp, dst)
 
 
-def make_lowres(src: str | Path, dst: str | Path, height: int) -> None:
-    """초당 1장, 무음, 고압축 (장면 분석용 — Gemini에 보내는 크기를 줄인다). 이미 있으면 그대로 쓴다."""
+def make_lowres(src: str | Path, dst: str | Path, height: int,
+                start: float | None = None, length: float | None = None) -> None:
+    """초당 1장, 무음, 고압축 (장면 분석용 — Gemini에 보내는 크기를 줄인다). 이미 있으면 그대로 쓴다.
+    start·length를 주면 그 구간(초)만 만든다 (긴 클립을 조각으로 나눠 분석할 때)."""
     dst = Path(dst)
     if dst.exists() and dst.stat().st_size > 0:
         return
-    run(["-loglevel", "error", "-i", str(src), "-vf", f"scale=-2:{height},fps=1", "-an",
+    span = ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"] if start is not None and length is not None else []
+    run(["-loglevel", "error", *span, "-i", str(src), "-vf", f"scale=-2:{height},fps=1", "-an",
          "-c:v", "libx264", "-crf", "32", "-preset", "veryfast", str(dst)])
 
 

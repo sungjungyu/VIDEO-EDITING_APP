@@ -15,14 +15,16 @@ from ...ai.client import GeminiClient
 from ...errors import Canceled
 from ...settings import Settings
 from ...storage.cache import JsonCache
-from .gemini import SceneOptions, describe_scenes
+from .gemini import SceneOptions, chunk_bounds, describe_scenes_chunked
 from .local import MIN_SCENE_SEC, local_scenes
 
 log = logging.getLogger("vibecut.analysis.scenes")
 
 
-def gemini_cache_name(sha1: str, model: str) -> str:
-    return f"{sha1[:20]}_gemini_{model}.json"
+def gemini_cache_name(sha1: str, model: str, chunk_sec: float = 0.0) -> str:
+    """조각으로 나눠 분석한 결과는 _c{조각 초}를 붙여 통째 분석 캐시와 섞이지 않게 한다."""
+    suffix = f"_c{chunk_sec:g}" if chunk_sec > 0 else ""
+    return f"{sha1[:20]}_gemini_{model}{suffix}.json"
 
 
 def local_cache_name(sha1: str) -> str:
@@ -37,17 +39,20 @@ def analyze_clip_scenes(video: Path, sha1: str, duration: float, settings: Setti
     warnings: list[str] = []
     model = settings.models.scenes
     if client is not None and settings.ai_live and settings.scene_engine in ("auto", "gemini"):
-        name = gemini_cache_name(sha1, model)
+        chunked = len(chunk_bounds(duration, settings.scene_chunk_sec)) > 1
+        name = gemini_cache_name(sha1, model, settings.scene_chunk_sec if chunked else 0.0)
         cached = cache.get(name)
         if cached is not None:
             return {"scenes": cached, "engine": f"gemini:{model}", "warnings": [], "usage": {}}
         try:
             work_dir.mkdir(parents=True, exist_ok=True)
-            options = SceneOptions(model=model)
-            scenes, usage = describe_scenes(client, video, work_dir / f"{video.stem}_{options.height}p.mp4",
-                                            duration, options, prev_summary, known_people, cancel)
-            cache.put(name, scenes)
-            return {"scenes": scenes, "engine": f"gemini:{model}", "warnings": [], "usage": usage}
+            options = SceneOptions(model=model, chunk_sec=settings.scene_chunk_sec)
+            scenes, usage, chunk_warnings = describe_scenes_chunked(
+                client, video, work_dir / f"{video.stem}_{options.height}p.mp4", duration, options,
+                prev_summary, known_people, cancel)
+            if not chunk_warnings:                  # 실패한 조각이 있으면 저장하지 않는다 (다음에 다시 시도)
+                cache.put(name, scenes)
+            return {"scenes": scenes, "engine": f"gemini:{model}", "warnings": chunk_warnings, "usage": usage}
         except Canceled:
             raise
         except Exception as error:
