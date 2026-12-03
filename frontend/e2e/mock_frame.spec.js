@@ -12,7 +12,7 @@ test('mock: 빈 편집 화면 → 가져오기 → ① 영상 올리기', async 
   await expect(page.locator('.cc-tab')).toHaveText(['미디어', '캡션']);
   await expect(page.locator('.cc-head', { hasText: '세부 정보' })).toBeVisible();
   await expect(page.locator('text=여기로 자료를 드래그하여 만들기 시작')).toBeVisible();
-  await expect(page.locator('.cc-aistart')).toBeDisabled();
+  await expect(page.locator('.cc-aistart')).toBeEnabled();         // 첫 화면에 누를 수 없는 큰 버튼이 없게 (12-04)
   await expect(page.locator('.app-steps')).toHaveCount(0);          // 편집 화면은 자기 상단 바만
 
   // 흐린 도구 → 연동 예정 안내
@@ -22,6 +22,10 @@ test('mock: 빈 편집 화면 → 가져오기 → ① 영상 올리기', async 
   // 가져오기 → ① 영상 올리기 화면 (편집 화면에서는 파일을 올리지 않는다)
   await expect(page.locator('.cc input[type=file]')).toHaveCount(0);
   await page.click('.cc-importbox');
+  await expect(page.locator('text=촬영 클립')).toBeVisible();
+  // AI 가편집 시작도 ① 영상 올리기로
+  await page.goto('/#editor');
+  await page.click('.cc-aistart');
   await expect(page.locator('text=촬영 클립')).toBeVisible();
   await expect(page.locator('.app-step.current')).toContainText('① 영상 올리기');
   expect(errors, errors.join(' | ')).toHaveLength(0);

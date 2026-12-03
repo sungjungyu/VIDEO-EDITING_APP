@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { getTree, getSelection, selectAuto, saveSelection, savePlanRanges, startRender, USE_MOCK } from '../../api/index.js';
+import { getTree, getSelection, selectAuto, getPlanView, saveSelection, savePlanRanges, startRender, USE_MOCK } from '../../api/index.js';
 import { toggle, setLock, getTotalSec, findNodePath } from '../../logic/selection.js';
 import { fmtDuration } from '../../utils/format.js';
 import MillerColumns from './MillerColumns.jsx';
@@ -32,8 +32,11 @@ export default function StructureEditor() {
   const targetLabel = targetSec != null ? fmtDuration(targetSec) : '—';
   const onTotal    = getTotalSec(selNodes, treeData ?? { tree: [] });
 
-  const updateNodes = useCallback((newNodes) => {
-    const newSel = { ...selection, nodes: newNodes };
+  // aiPlan: AI 선택 직후에는 서버가 고른 Beat 계획을 그대로 렌더한다 { planSec, beats }.
+  // 사용자가 L4를 직접 켜고 끄거나 잠그면(updateNodes 기본) null → 켠 L4 구간(ranges)으로 렌더
+  const aiPlan = selection?.aiPlan ?? null;
+  const updateNodes = useCallback((newNodes, nextAiPlan = null) => {
+    const newSel = { ...selection, nodes: newNodes, aiPlan: nextAiPlan };
     if (status === 'rendered') {
       transition('CHANGE_SELECTION', newSel);
     } else {
@@ -105,17 +108,21 @@ export default function StructureEditor() {
     setCompressNote({ tone: 'muted', text: '서버에서 장면 점수(Gemini)와 분량 계산 중 · 1시간 영상은 수십 초 걸려요' });
     try {
       const r = await selectAuto(selection, treeData);
-      updateNodes(r.nodes);
       const filled = getTotalSec(r.nodes, treeData ?? { tree: [] });
       if (r.engine === 'mock') {
+        updateNodes(r.nodes);
         setCompressNote({ tone: 'warning', text: `mock: 화면 안 계산(짧은 장면부터) ${fmtDuration(filled)} / 목표 ${targetLabel}` });
         return;
       }
+      // 꼭 빼기를 화면에서 끈 경우에는 서버 계획과 화면이 달라지므로 켠 장면(ranges)으로 렌더한다
+      const keepServerPlan = !r.excludedByLock && r.planSec != null;
+      updateNodes(r.nodes, keepServerPlan ? { planSec: r.planSec, beats: r.beatCount } : null);
       const parts = [
-        `AI 선택(${r.engine === 'ai' ? 'AI 점수' : '규칙 점수'}): 장면 ${r.onIds.length}개 켬`,
-        `고른 장면 ${fmtDuration(filled)} / 목표 ${targetLabel}`,
-        r.planSec != null ? `서버 예상 결과 ${fmtDuration(r.planSec)}` : null,
-        r.excludedByLock ? `꼭 빼기 ${r.excludedByLock}개는 서버 계산 뒤 화면에서 껐어요` : null,
+        `AI 선택(${r.engine === 'ai' ? 'AI 점수' : '규칙 점수'}): 장면 ${r.onIds.length}개 표시`,
+        keepServerPlan
+          ? `렌더될 길이 ${fmtDuration(r.planSec)} / 목표 ${targetLabel} (AI가 고른 구간 ${r.beatCount}개 그대로)`
+          : `켠 장면 ${fmtDuration(filled)} / 목표 ${targetLabel}`,
+        r.excludedByLock ? `꼭 빼기 ${r.excludedByLock}개는 서버 계산 뒤 화면에서 꺼서, 켠 장면 기준으로 렌더해요` : null,
         !r.userPrompt ? '편집 의도 없음(재미·정보·감정 위주)' : null,
       ].filter(Boolean);
       const warn = r.warnings.length > 0 || r.engine !== 'ai';
@@ -132,13 +139,22 @@ export default function StructureEditor() {
 
   const breadcrumb = selectedPath.filter(Boolean);
 
-  // 렌더 (실제 모드): 켜진 L4 → 서버 계획(selection.mode="ranges") → 예상 길이 확인 → 렌더 시작 → 가편집 화면
+  // 렌더 (실제 모드): 예상 길이 확인 → 렌더 시작 → 편집 화면.
+  //   AI 선택 직후(aiPlan): 서버에 저장된 Beat 계획(selection.mode="auto")을 그대로
+  //   그 밖: 켜진 L4 → 서버 계획(selection.mode="ranges")
   const renderErrors = (renderPrep?.issues ?? []).filter(i => i.level === 'error').map(i => i.message);
   const prepareRender = async () => {
     setRenderPrep({ loading: true });
     try {
+      if (aiPlan) {
+        const view = await getPlanView();
+        if (view.plan?.selection?.mode === 'auto') {
+          setRenderPrep({ plan: view.plan, issues: view.issues ?? [], source: 'ai' });
+          return;
+        }
+      }
       const view = await savePlanRanges(selection, treeData);
-      setRenderPrep({ plan: view.plan, issues: view.issues ?? [] });
+      setRenderPrep({ plan: view.plan, issues: view.issues ?? [], source: 'ranges' });
     } catch (e) {
       setRenderPrep({ error: `편집 계획을 만들지 못했어요. (${e.message})` });
     }
@@ -186,6 +202,7 @@ export default function StructureEditor() {
           selection={selection}
           selectedScene={selectedScene}
           totalSec={treeData?.duration || 3600}
+          planSec={aiPlan?.planSec ?? null}
           onSceneClick={handleTimelineSceneClick}
           info={
             compressNote
@@ -224,15 +241,13 @@ export default function StructureEditor() {
               {renderPrep.plan && (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '6px 12px' }}>
-                    <span className="lb">고른 장면</span><span>{fmtDuration(onTotal)} <span className="lb">(목표 {targetLabel})</span></span>
+                    {renderPrep.source === 'ai'
+                      ? <><span className="lb">렌더할 계획</span><span>AI가 고른 구간 {renderPrep.plan.selection?.beat_ids?.length ?? 0}개 그대로</span></>
+                      : <><span className="lb">고른 장면</span><span>{fmtDuration(onTotal)}</span></>}
                     <span className="lb">예상 결과 길이</span>
-                    <b>{fmtDuration(renderPrep.plan.duration)}
-                      {onTotal > 0 && <span className="lb" style={{ fontWeight: 400 }}> ({Math.round((renderPrep.plan.duration / onTotal - 1) * 100)}%)</span>}</b>
+                    <b>{fmtDuration(renderPrep.plan.duration)} <span className="lb" style={{ fontWeight: 400 }}>(목표 {targetLabel})</span></b>
                   </div>
-                  <div className="lb" style={{ lineHeight: 1.6 }}>
-                    고른 장면 안에서 AI가 자르기로 한 문장과 긴 쉼을 정리해서, 보통 고른 길이보다 10~15% 짧아져요.
-                    미리보기 화질(960×540)로 만들어요.
-                  </div>
+                  <div className="lb" style={{ lineHeight: 1.6 }}>미리보기 화질(960×540)로 만들어요.</div>
                   {renderErrors.length > 0 && <div className="warn">{renderErrors.join(' / ')}</div>}
                 </>
               )}

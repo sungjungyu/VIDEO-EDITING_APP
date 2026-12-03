@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { getProgress, getSelection, getTree, startAnalysis, getJob, getAnalysis, USE_MOCK } from '../../api/index.js';
+import { getProgress, getSelection, getTree, startAnalysis, getJob, getAnalysis, getSelectUsage, USE_MOCK } from '../../api/index.js';
 import { geminiCost, fmtKrw, combinedCost } from '../../utils/cost.js';
 import { fmtMinSec, fmtDuration } from '../../utils/format.js';
 import BottomBar from '../common/BottomBar.jsx';
@@ -257,8 +257,10 @@ function realStats(analysis, job, clipSec, treeUsage) {
   const usage = job?.metrics?.ai_usage;
   const length = analysis ? analysis.clips.reduce((s, c) => s + c.duration, 0) : clipSec;
   const speakers = analysis ? new Set(analysis.lines.map(l => l.speaker).filter(Boolean)).size : null;
-  // 이번 실행 비용 = 분석 작업 + 목차 정리(AI 트리). 마우스를 올리면 단계별로 나뉘어 보인다
-  const run = usage ? combinedCost([['분석', usage], ['목차 정리', treeUsage]]) : null;
+  // 이번 실행 비용 = 분석 작업 + 목차 정리(AI 트리) + 구조 편집에서 누른 AI 장면 선택(있으면). 마우스를 올리면 단계별로
+  const selectUsage = getSelectUsage();
+  const run = usage ? combinedCost([['분석', usage], ['목차 정리', treeUsage],
+    ...(selectUsage ? [['AI 장면 선택', selectUsage]] : [])]) : null;
   const costTitle = run
     ? run.lines.join('\n').replace('목차 정리 ₩0 (AI를 쓰지 않음)',
       treeUsage === undefined ? '목차 정리 확인 중' : '목차 정리 ₩0 (AI를 쓰지 않음)')

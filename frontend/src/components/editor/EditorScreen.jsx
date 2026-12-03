@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { USE_MOCK, clipProxyUrl, ensureProject, getJob, getRenderResult, getTree } from '../../api/index.js';
+import { USE_MOCK, clipProxyUrl, ensureProject, getJob, getRenderResult, getSelectUsage, getTree, startRender }
+  from '../../api/index.js';
 import { fmtAspect, fmtDuration } from '../../utils/format.js';
 import { combinedCost, fmtKrw } from '../../utils/cost.js';
 import { resultLines, sceneBlocks } from '../../utils/editorData.js';
@@ -69,7 +70,9 @@ function useRenderResult(status, renderJobId, analyzeJobId, transition) {
       const usage = aJob?.metrics?.ai_usage;
       setResult({
         src: r.src, render: r.render, plan: r.plan, blocks, lines: resultLines(blocks, tree.sentences ?? []),
-        cost: usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null]]) : null,
+        // 분석 비용 = 분석 작업 + 목차 정리 + 구조 편집에서 누른 AI 장면 선택(장면 점수)
+        cost: usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null],
+          ...(getSelectUsage() ? [['AI 장면 선택', getSelectUsage()]] : [])]) : null,
       });
     }).catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
     return () => { stopped = true; };
@@ -132,8 +135,23 @@ export default function EditorScreen() {
     toastTimer.current = setTimeout(() => setToast(null), 1800);
   };
 
-  // 가져오기: 올리기는 ① 영상 올리기 화면이 한다 (분석 결과가 있으면 거기서 초기화 확인도 받는다)
+  // 가져오기·AI 가편집 시작: 올리기는 ① 영상 올리기 화면이 한다 (분석 결과가 있으면 거기서 초기화 확인도 받는다)
   const openImport = () => navigate('s1');
+  // 렌더 실패 → 다시 시도: 서버에 남아 있는 같은 계획으로 다시 렌더
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState(null);
+  const retryRender = async () => {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      const job = await startRender('preview');
+      transition('START_RENDER', { jobId: job.job_id });
+    } catch (e) {
+      setRetryError(`렌더를 다시 시작하지 못했어요. (${e.message})`);
+    } finally {
+      setRetrying(false);
+    }
+  };
   const handleReset = () => {
     if (status === 'created' && clips.length === 0) return;
     if (window.confirm('처음부터 다시 시작할까요? 현재 작업이 모두 지워집니다.')) transition('RESET');
@@ -167,11 +185,17 @@ export default function EditorScreen() {
       </div>
     );
   } else if (status === 'render_failed') {
+    // ffmpeg 원문 대신 할 일을 알려 준다 (12-04: 1시간 렌더가 메모리 부족으로 한 번 실패, 다시 하면 성공). 원문은 콘솔에만
+    if (renderError?.message) console.warn('[렌더 실패]', renderError.message);
     playerBody = (
       <div className="cc-player-msg">
         <div className="cc-msg-title danger">렌더에 실패했어요</div>
-        <div className="cc-msg-sub">{renderError?.message ?? ''}</div>
-        <button className="cc-btn" onClick={() => transition('BACK_TO_EDITOR')}>구조 편집으로</button>
+        <div className="cc-msg-sub">메모리 부족 등으로 렌더가 실패했어요. 다른 프로그램을 닫고 다시 시도해 주세요</div>
+        <div className="cc-msg-actions">
+          <button className="cc-btn primary" onClick={retryRender} disabled={retrying}>{retrying ? '다시 시작하는 중…' : '다시 시도'}</button>
+          <button className="cc-btn" onClick={() => transition('BACK_TO_EDITOR')}>구조 편집으로</button>
+        </div>
+        {retryError && <div className="cc-msg-sub danger">{retryError}</div>}
       </div>
     );
   } else if (status === 'rendered') {
@@ -291,10 +315,10 @@ export default function EditorScreen() {
                       ))}
                     </div>
                   )}
-                  <button className="cc-aistart" disabled={!clips.length} onClick={openImport}>
+                  <button className="cc-aistart" onClick={openImport}>
                     <Icon name="sparkle" size={26} />
                     <span>AI 가편집 시작</span>
-                    <small>{clips.length ? `클립 ${clips.length}개로 ① 영상 올리기부터 시작해요` : '먼저 영상을 가져오세요'}</small>
+                    <small>{clips.length ? `클립 ${clips.length}개로 ① 영상 올리기부터 시작해요` : '① 영상 올리기부터 시작해요'}</small>
                   </button>
                 </>
               )}

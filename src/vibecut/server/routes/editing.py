@@ -6,6 +6,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 
+from ...ai.client import Usage
 from ...errors import BadRequest, NotFound
 from ...services import bench as bench_service
 from ...services import editing as editing_service
@@ -78,11 +79,13 @@ def patch_lines(request: Request, project_id: str, body: LinesPatch) -> dict:
 @router.post("/projects/{project_id}/select")
 async def select(request: Request, project_id: str, body: SelectRequest) -> dict:
     app = state(request)
+    usage = Usage()            # 이 요청의 Gemini 사용량만 따로 모아 돌려준다 (화면 비용 표시: 장면 점수)
+    client = app.ai.with_usage(usage) if app.ai is not None else None
     project, plan, engine, warnings = await run_in_threadpool(
-        editing_service.select, app.store, app.ai, project_id, body.mode, body.target_sec, body.user_prompt,
+        editing_service.select, app.store, client, project_id, body.mode, body.target_sec, body.user_prompt,
         body.locked_ids, body.beat_ids, body.profile)
     view = plan_view(app, project, plan)
-    view.update({"engine": engine, "warnings": warnings})
+    view.update({"engine": engine, "warnings": warnings, "ai_usage": usage.to_dict()})
     return view
 
 

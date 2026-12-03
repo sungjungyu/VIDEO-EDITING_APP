@@ -3,7 +3,9 @@ import { colorOf, l2Groups } from '../../utils/groups.js';
 
 
 // info: 왼쪽 위 (선택 경로·안내), actions: 오른쪽 위 선택 합계 옆 버튼 (S4 하단 바를 없애고 여기로 옮겼다)
-export default function EditorTimeline({ treeData, selectionNodes, selection, selectedScene, totalSec, onSceneClick, info, actions }) {
+// planSec: AI 선택 직후 서버 Beat 계획을 그대로 렌더할 때의 결과 길이 → 합계 대신 "렌더될 길이"로 보여 준다
+export default function EditorTimeline({ treeData, selectionNodes, selection, selectedScene, totalSec, planSec = null,
+                                         onSceneClick, info, actions }) {
   if (!treeData) return null;
 
   const topics = treeData.tree ?? [];
@@ -30,8 +32,9 @@ export default function EditorTimeline({ treeData, selectionNodes, selection, se
   if (targetSec == null) console.warn('[EditorTimeline] selection.target_sec missing');
   const targetLabel = targetSec != null ? fmtDuration(targetSec) : '—';
 
-  const ratio = targetSec != null && selectedTotal > 0
-    ? Math.abs(selectedTotal - targetSec) / targetSec
+  const shown = planSec ?? selectedTotal;
+  const ratio = targetSec != null && shown > 0
+    ? Math.abs(shown - targetSec) / targetSec
     : 0;
   const totalColor = ratio > 0.1 ? 'var(--color-warning)' : undefined;
 
@@ -41,7 +44,9 @@ export default function EditorTimeline({ treeData, selectionNodes, selection, se
         <div style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info}</div>
         <div className="row" style={{ flexWrap: 'nowrap', flexShrink: 0 }}>
           <span className="lb" style={{ color: totalColor, whiteSpace: 'nowrap' }}>
-            선택 합계 {fmtDuration(selectedTotal)} / 목표 {targetLabel}
+            {planSec != null
+              ? <>렌더될 길이 {fmtDuration(planSec)} (AI 계획) / 목표 {targetLabel}</>
+              : <>선택 합계 {fmtDuration(selectedTotal)} / 목표 {targetLabel}</>}
           </span>
           {actions}
         </div>

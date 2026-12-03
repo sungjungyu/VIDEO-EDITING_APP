@@ -295,13 +295,15 @@ class GeminiClient:
         raw = json.dumps([model, prompt, schema, temperature], ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-    def _call(self, model: str, prompt: str, schema: Any, temperature: float, max_output_tokens: int) -> str:
+    def _call(self, model: str, prompt: str, schema: Any, temperature: float, max_output_tokens: int,
+              timeout: float | None = None) -> str:
         from google.genai import types
         config = types.GenerateContentConfig(temperature=temperature, max_output_tokens=max_output_tokens,
                                              response_mime_type="application/json")
         if schema is not None:
             config.response_json_schema = schema
-        response = self._sdk().models.generate_content(model=model, contents=prompt, config=config)
+        sdk = self._sdk() if timeout is None else self._sdk(timeout=timeout)   # None = 설정값(기본 90초)
+        response = sdk.models.generate_content(model=model, contents=prompt, config=config)
         meta = getattr(response, "usage_metadata", None)
         self.usage.add(model, _token_count(meta, "prompt_token_count"), _token_count(meta, "candidates_token_count"))
         text = getattr(response, "text", None) or ""
@@ -310,9 +312,11 @@ class GeminiClient:
         return text
 
     def generate_json(self, prompt: str, schema: type[BaseModel] | dict | None = None, *, model: str | None = None,
-                      temperature: float = 0.2, max_output_tokens: int = 8192, purpose: str = "") -> Any:
+                      temperature: float = 0.2, max_output_tokens: int = 8192, purpose: str = "",
+                      timeout: float | None = None) -> Any:
         """JSON 응답을 받아 파싱해 돌려준다. schema가 Pydantic 모델이면 그 모델로 검증한 dict.
-        한도 초과면 대체 모델로 넘어간다."""
+        한도 초과면 대체 모델로 넘어간다.
+        timeout: 이 호출 한 번의 제한 시간(초). None이면 설정값(VIBECUT_GEMINI_TIMEOUT, 기본 90초)"""
         schema_json = schema_payload(schema)
         primary = model or self.settings.models.text
         key = self.cache_key(primary, prompt, schema_json, temperature)
@@ -329,7 +333,8 @@ class GeminiClient:
         last: BaseException | None = None
         for model_name in models:
             def call(model_name: str = model_name) -> Any:
-                data = parse_json(self._call(model_name, prompt, schema_json, temperature, max_output_tokens))
+                extra = {"timeout": timeout} if timeout is not None else {}   # 안 줄 때는 예전 호출 모양 그대로
+                data = parse_json(self._call(model_name, prompt, schema_json, temperature, max_output_tokens, **extra))
                 if isinstance(schema, type) and issubclass(schema, BaseModel):
                     data = schema.model_validate(data).model_dump()
                 return data

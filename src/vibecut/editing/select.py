@@ -43,6 +43,7 @@ MU = 2.0                 # 목표에서 1초 벗어날 때의 손해 (평균 점
 BROLL_SHARE = 0.25       # B롤은 목표 길이의 이 비율까지만
 REDUNDANT = 0.6          # 이 이상 비슷한 말 비트는 중복으로 본다
 SCORE_MAX_OUTPUT = 32768 # 장면 점수 호출만: 1시간 영상(Beat 527개)도 한 번에 (기본 8,192로는 응답이 잘렸다)
+SCORE_TIMEOUT = 300.0    # 장면 점수 호출만: 1시간 영상은 출력이 1만 토큰이 넘어 기본 90초에 504로 끊겼다 (12-04)
 
 
 def _strip_josa(word: str) -> str:
@@ -290,7 +291,7 @@ def select_beats(analysis: Analysis, clips: dict[str, ClipInfo], plan: EditPlan,
         try:
             data = client.generate_json(build_prompt(beats, analysis, decisions, user_prompt, target_sec, profile),
                                         ScoreResponse, purpose="장면 점수", temperature=0.2,
-                                        max_output_tokens=SCORE_MAX_OUTPUT)
+                                        max_output_tokens=SCORE_MAX_OUTPUT, timeout=SCORE_TIMEOUT)
             got = 0
             for item in data.get("scores", []):
                 rule = scores.get(item["id"])

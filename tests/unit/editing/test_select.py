@@ -97,6 +97,7 @@ def test_select_beats_ai_must_is_included_never_is_excluded_and_output_cap_raise
     selection, engine, warnings = select_beats(analysis, {"c01": clip}, EditPlan(), {}, 40.0, "", [], {}, client)
     assert engine == "ai" and not warnings
     assert client.kwargs["max_output_tokens"] == 32768
+    assert client.kwargs["timeout"] == 300.0             # 장면 점수만 제한 시간 300초 (기본 90초에 504로 끊겼다)
     assert must_id in selection.beat_ids                 # 점수가 낮아도 꼭 들어간다
     assert never_id not in selection.beat_ids            # 점수가 높아도 빠진다
     assert selection.reasons[must_id].startswith("AI 점수 0.10 · 요청상 꼭 넣기")

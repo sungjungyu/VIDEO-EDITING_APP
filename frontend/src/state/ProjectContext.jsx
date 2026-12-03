@@ -47,7 +47,7 @@ const VALID_TRANSITIONS = {
     CANCEL_RENDER:  'analyzed',
     RESET:          'created',
   },
-  render_failed: { BACK_TO_EDITOR: 'analyzed', RESET: 'created' },
+  render_failed: { BACK_TO_EDITOR: 'analyzed', START_RENDER: 'rendering', RESET: 'created' },   // 다시 시도 (12-04)
   rendered: {
     CHANGE_CLIPS:     'clips_ready',
     CHANGE_REQUEST:   'analyzed',

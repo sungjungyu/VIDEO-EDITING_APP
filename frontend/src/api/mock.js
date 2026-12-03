@@ -63,8 +63,11 @@ export async function selectAuto(selection, treeData) {
   const result = await autoCompress(selection, treeData);
   const nodes = applyAISelection(selection.nodes ?? {}, result);
   const onIds = Object.keys(nodes).filter(id => nodes[id]?.state === 'on');
-  return { nodes, onIds, excludedByLock: 0, uncovered: 0, engine: 'mock', warnings: [], planSec: null, userPrompt: '' };
+  return { nodes, onIds, excludedByLock: 0, uncovered: 0, engine: 'mock', warnings: [], planSec: null, beatCount: 0,
+           userPrompt: '' };
 }
+export async function getPlanView()            { return { plan: { duration: 0, selection: { mode: 'auto' }, warnings: [] }, issues: [] }; }
+export function getSelectUsage()               { return null; }
 export function clipProxyUrl()                 { return null; }   // mock S4 상세는 자리표시 그림
 // mock: 렌더 연결 없음 (새 틀에서 열리기만)
 export async function savePlanRanges()         { return { plan: { duration: 0, warnings: [] }, issues: [] }; }

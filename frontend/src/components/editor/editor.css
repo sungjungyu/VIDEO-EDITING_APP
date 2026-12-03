@@ -106,6 +106,10 @@
 .cc-msg-title.danger { color: #ff7b7b; }
 .cc-msg-sub { font-size: 14px; color: var(--cc-muted); }
 .cc-btn { height: 32px; padding: 0 14px; border-radius: 6px; border: 0; background: #4f4f4f; color: #fff; cursor: pointer; }
+.cc-btn.primary { background: var(--cc-accent); }
+.cc-btn:disabled { opacity: .5; cursor: default; }
+.cc-msg-actions { display: flex; gap: 10px; }
+.cc-msg-sub.danger { color: #ff7b7b; }
 .cc-controls { height: 50px; flex: 0 0 50px; margin-bottom: 8px; display: grid; grid-template-columns: 1fr auto 1fr;
   align-items: center; padding: 0 12px; }   /* 캡처: 컨트롤 줄 가운데 y 526 */
 .cc-tc { font-size: 15px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
