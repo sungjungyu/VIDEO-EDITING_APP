@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyServerSelection, beatToScene, flatScenes, lockedBeatIds } from './beatMap.js';
+import { applyServerSelection, beatToScene, flatScenes, lockedBeatIds, planSceneCount } from './beatMap.js';
 
 const sc = (id, s, e) => ({ id, level: 'scene', clip_id: 'c01', clip_start: s, clip_end: e, children: [] });
 const tree = [{ id: 'p', level: 'topic', children: [{ id: 'f', level: 'task', children: [{ id: 'a', level: 'situation',
@@ -35,6 +35,11 @@ describe('applyServerSelection', () => {
     expect(r.nodes.s3.state).toBe('off');
     expect(r.excludedByLock).toBe(1);
     expect(r.onIds).toEqual(['s1']);
+  });
+  it('계획 장면 수: auto는 절반 이상 기준(S4와 같음), ranges는 구간 수', () => {
+    expect(planSceneCount({ mode: 'auto', beat_ids: ['b1', 'b3'] }, beats, tree)).toBe(1);
+    expect(planSceneCount({ mode: 'ranges', ranges: [{}, {}] }, beats, tree)).toBe(2);
+    expect(planSceneCount({ mode: 'all' }, beats, tree)).toBeNull();
   });
   it('꼭 넣기 L4 안의 Beat를 locked_ids로', () => {
     expect(lockedBeatIds(beats, sceneOf, { s1: { lock: 'must_include' } })).toEqual(['b1', 'b2']);

@@ -1092,7 +1092,7 @@
    "user": []
   },
   "manual": {
-   "duration": 4.733,
+   "duration": 4.8,
    "effects": [
     {
      "clip_id": "c01",
@@ -1113,9 +1113,9 @@
    ],
    "events": [
     {
-     "end": 2.4,
+     "end": 2.467,
      "seg_id": "t0001",
-     "start": 0.0,
+     "start": 0.067,
      "style": "subtitle",
      "text": "안녕하세요 오늘은 성수동에 왔어요",
      "word_lines": [
@@ -1126,35 +1126,35 @@
      ],
      "words": [
       {
-       "end": 0.53,
+       "end": 0.597,
        "probability": null,
-       "start": 0.0,
+       "start": 0.067,
        "word": "안녕하세요"
       },
       {
-       "end": 1.08,
+       "end": 1.147,
        "probability": null,
-       "start": 0.55,
+       "start": 0.617,
        "word": "오늘은"
       },
       {
-       "end": 1.63,
+       "end": 1.697,
        "probability": null,
-       "start": 1.1,
+       "start": 1.167,
        "word": "성수동에"
       },
       {
-       "end": 2.18,
+       "end": 2.247,
        "probability": null,
-       "start": 1.65,
+       "start": 1.717,
        "word": "왔어요"
       }
      ]
     },
     {
-     "end": 4.733,
+     "end": 4.8,
      "seg_id": "t0004",
-     "start": 2.4,
+     "start": 2.467,
      "style": "subtitle",
      "text": "여기 라떼가 유명하다고 해서 와봤어요",
      "word_lines": [
@@ -1166,33 +1166,33 @@
      ],
      "words": [
       {
-       "end": 2.82,
+       "end": 2.887,
        "probability": null,
-       "start": 2.4,
+       "start": 2.467,
        "word": "여기"
       },
       {
-       "end": 3.26,
+       "end": 3.327,
        "probability": null,
-       "start": 2.84,
+       "start": 2.907,
        "word": "라떼가"
       },
       {
-       "end": 3.7,
+       "end": 3.767,
        "probability": null,
-       "start": 3.28,
+       "start": 3.347,
        "word": "유명하다고"
       },
       {
-       "end": 4.14,
+       "end": 4.207,
        "probability": null,
-       "start": 3.72,
+       "start": 3.787,
        "word": "해서"
       },
       {
-       "end": 4.58,
+       "end": 4.647,
        "probability": null,
-       "start": 4.16,
+       "start": 4.227,
        "word": "와봤어요"
       }
      ]
@@ -1204,13 +1204,13 @@
      "end": 3.1333,
      "origin": "",
      "out_start": 0.0,
-     "start": 0.8
+     "start": 0.7333
     },
     {
      "clip_id": "c01",
      "end": 9.3333,
      "origin": "",
-     "out_start": 2.3333,
+     "out_start": 2.4,
      "start": 6.9333
     }
    ],
@@ -1264,8 +1264,8 @@
    },
    "speech": [
     [
-     0.0,
-     4.6
+     0.067,
+     4.667
     ]
    ],
    "styles": {

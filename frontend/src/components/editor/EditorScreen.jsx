@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { USE_MOCK, clipProxyUrl, ensureProject, getJob, getRenderResult, getSelectUsage, getTree, startRender }
+import { USE_MOCK, clipProxyUrl, ensureProject, getAnalysis, getJob, getRenderResult, getSelectUsage, getTree, startRender }
   from '../../api/index.js';
 import { fmtAspect, fmtDuration } from '../../utils/format.js';
 import { combinedCost, fmtKrw } from '../../utils/cost.js';
 import { resultLines, sceneBlocks } from '../../utils/editorData.js';
+import { planSceneCount } from '../../utils/beatMap.js';
 import Icon from './icons.jsx';
 import CcTimeline from './CcTimeline.jsx';
 import useFrames from './useFrames.js';
@@ -64,12 +65,17 @@ function useRenderResult(status, renderJobId, analyzeJobId, transition) {
       getRenderResult(),
       getTree().catch(() => ({ tree: [], clips: [] })),
       analyzeJobId ? getJob(analyzeJobId).catch(() => null) : null,
-    ]).then(([r, tree, aJob]) => {
+    ]).then(async ([r, tree, aJob]) => {
       if (stopped || !r.render) return;
       const blocks = sceneBlocks(r.plan?.keep, tree.tree);
       const usage = aJob?.metrics?.ai_usage;
+      // 장면 수: S4와 같은 기준 (AI 계획이면 Beat 시간의 절반 이상을 고른 L4, 켠 장면 계획이면 켠 L4 수)
+      const sel = r.plan?.selection;
+      const beats = sel?.mode === 'auto' ? (await getAnalysis().catch(() => null))?.beats ?? [] : [];
+      if (stopped) return;
       setResult({
         src: r.src, render: r.render, plan: r.plan, blocks, lines: resultLines(blocks, tree.sentences ?? []),
+        sceneCount: planSceneCount(sel, beats, tree.tree) ?? blocks.length,
         // 분석 비용 = 분석 작업 + 목차 정리 + 구조 편집에서 누른 AI 장면 선택(장면 점수)
         cost: usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null],
           ...(getSelectUsage() ? [['AI 장면 선택', getSelectUsage()]] : [])]) : null,
@@ -226,7 +232,7 @@ export default function EditorScreen() {
     details = [
       ['이름', projectName],
       ['원본 → 결과', `${fmtDuration(totalSec)} → ${fmtDuration(result.render.duration)}`],
-      ['구간 수', `장면 ${result.blocks.length}개 · 렌더 조각 ${result.plan?.keep?.length ?? 0}개`],
+      ['구간 수', `장면 ${result.sceneCount}개 · 렌더 조각 ${result.plan?.keep?.length ?? 0}개`],
       ['렌더 시간', `${Math.round(result.render.elapsed_sec)}초 · 미리보기 ${result.render.width}×${result.render.height}`],
       ['분석 비용', result.cost ? <span title={result.cost.lines.join('\n')}>{fmtKrw(result.cost.krw)}</span> : '–'],
     ];

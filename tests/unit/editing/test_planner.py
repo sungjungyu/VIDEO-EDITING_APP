@@ -87,6 +87,20 @@ def test_boundaries_never_split_a_word_and_snap_to_silence():
     assert kept[-1][1] >= 4.95
 
 
+def test_boundary_touching_word_edge_gets_padding_and_frame_rounding_never_enters_a_word():
+    """12-04: 말 비트는 첫 단어 시작·마지막 단어 끝이 구간 경계와 같아서 여유가 없었고, 프레임 반올림으로 단어 안에
+    들어가 1시간 Beat 계획에서 말 잘림 15곳.
+    단어에 딱 붙은 경계도 문장 여유를 주고, 반올림 뒤 단어 안이면 한 프레임 밖으로"""
+    c = ClipInfo(clip_id="c01", filename="c01.mp4", stored_name="c01.mp4", duration=60.0, fps=29.92)
+    lines = [line("t1", 10.011, 12.007, "하나 둘 셋"), line("t2", 20.013, 22.009, "넷 다섯")]
+    opts = PlanOptions(max_pause=None)
+    for base in ([(10.011, 12.007)], [(20.013, 22.009)], [(10.011, 22.009)]):   # 경계 = 단어 시작·끝 그대로
+        kept = plan_clip(c, base, lines, {}, {}, [], opts)
+        keep = [KeepRange(clip_id="c01", start=s, end=e, out_start=0.0) for s, e in kept]
+        assert count_word_cuts(keep, {"c01": lines}) == 0, kept
+        assert kept[0][0] < base[0][0] - 0.03 and kept[-1][1] > base[-1][1] + 0.03     # 앞뒤 여유
+
+
 def test_clip_trim_points_and_frame_grid():
     c = clip(in_point=2.0, out_point=8.0)
     kept = plan_clip(c, [(0.0, 60.0)], [], {}, {}, [], PlanOptions())

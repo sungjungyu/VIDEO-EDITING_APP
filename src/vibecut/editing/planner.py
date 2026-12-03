@@ -14,6 +14,7 @@ validate_plan: 렌더 전 규칙 검사 (계획서 3-2). error가 있으면 렌�
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_left, bisect_right
 from pathlib import Path
 
@@ -128,6 +129,9 @@ def _snap_end(e: float, silences: list[tuple[float, float]], reach: float = 0.15
     return e
 
 
+EDGE = 0.04   # 경계가 남기는 단어 시작·끝에 이만큼 붙어 있으면 "단어에 딱 붙은 경계"로 보고 여유를 준다
+
+
 def _snap(intervals: list[Interval], words: list[tuple[float, float, bool]],
           silences: list[tuple[float, float]], opts: PlanOptions) -> list[Interval]:
     out = []
@@ -137,10 +141,18 @@ def _snap(intervals: list[Interval], words: list[tuple[float, float, bool]],
         hi_idx = min(len(words), bisect_right(w_starts, e) + 2)
         for i in range(lo_idx, hi_idx):      # 단어 안에서 시작·끝나지 않게
             ws, we, keep = words[i]
-            if ws < s < we:
-                s = ws - 0.02 if keep else we + 0.01
-            if ws < e < we:
-                e = we + 0.02 if keep else ws - 0.01
+            if keep and ws - EDGE <= s < we:
+                # 남기는 단어 안이거나 그 시작에 딱 붙어 시작 (말 비트는 첫 단어 시작 = 구간 시작이라 여유가 없었다):
+                # 문장 앞 여유만큼 당기되 앞 단어 안으로는 들어가지 않는다 (12-04, Beat 계획 말 잘림 15곳)
+                prev_end = words[i - 1][1] if i > 0 else float("-inf")
+                s = min(s, max(ws - opts.pad_start, min(prev_end + 0.01, ws - 0.005)))
+            elif not keep and ws < s < we:
+                s = we + 0.01
+            if keep and ws < e <= we + EDGE:
+                next_start = words[i + 1][0] if i + 1 < len(words) else float("inf")
+                e = max(e, min(we + opts.pad_end, max(next_start - 0.01, we + 0.005)))
+            elif not keep and ws < e < we:
+                e = ws - 0.01
         if opts.snap_to_silence and silences:
             s, e = _snap_start(s, silences), _snap_end(e, silences)
         if e - s > 0.02:
@@ -148,12 +160,25 @@ def _snap(intervals: list[Interval], words: list[tuple[float, float, bool]],
     return merge(out)
 
 
-def _quantize(intervals: list[Interval], fps: float) -> list[Interval]:
+def _inside_word(t: float, words: list[tuple[float, float, bool]], starts: list[float]) -> bool:
+    i = bisect_right(starts, t)
+    return any(ws + 0.005 < t < we - 0.005 for ws, we, _ in words[max(0, i - 3):i + 1])
+
+
+def _quantize(intervals: list[Interval], fps: float,
+              words: list[tuple[float, float, bool]] | None = None) -> list[Interval]:
+    """프레임 단위로 맞춘다. 반올림한 경계가 단어 안에 들어가면 한 프레임 바깥(시작은 앞, 끝은 뒤)으로 (12-04)."""
     if not fps or fps <= 0:
         return intervals
+    words = words or []
+    starts = [w[0] for w in words]
     out = []
     for s, e in intervals:
         qs, qe = round(s * fps) / fps, round(e * fps) / fps
+        if words and _inside_word(qs, words, starts):
+            qs = math.floor(s * fps) / fps
+        if words and _inside_word(qe, words, starts):
+            qe = math.ceil(e * fps) / fps
         if qe - qs >= 1 / fps:
             out.append((qs, qe))
     return merge(out)
@@ -179,7 +204,7 @@ def plan_clip(clip: ClipInfo, base: list[Interval], lines: list[Line], decisions
     kept = clamp(_snap(kept, words, silences, opts), lo, hi)
     kept = merge(kept, gap=opts.min_gap)
     kept = [iv for iv in kept if iv[1] - iv[0] >= opts.min_keep or _contains_kept_line(iv, lines, flags)]
-    return clamp(_quantize(kept, clip.fps), lo, hi)
+    return clamp(_quantize(kept, clip.fps, words), lo, hi)
 
 
 # ---------------------------------------------------------------- 연출 효과

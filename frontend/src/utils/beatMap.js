@@ -38,6 +38,19 @@ export function lockedBeatIds(beats, sceneOf, nodes) {
 }
 
 /**
+ * 계획에 든 장면(L4) 수 — S4 "장면 N개"와 편집 화면 "구간 수"가 같은 기준을 쓰게 (12-04).
+ *   mode auto  : 고른 Beat 시간이 그 L4 Beat 시간의 절반 이상인 L4 (applyServerSelection과 같은 기준)
+ *   mode ranges: 켠 L4 구간 수
+ */
+export function planSceneCount(selection, beats, tree) {
+  if (selection?.mode === 'ranges') return (selection.ranges ?? []).length;
+  if (selection?.mode !== 'auto') return null;
+  const scenes = flatScenes(tree);
+  const nodes = Object.fromEntries(scenes.map(s => [s.id, { state: 'off', lock: null }]));
+  return applyServerSelection(nodes, beats, beatToScene(beats, scenes), selection.beat_ids).onIds.length;
+}
+
+/**
  * 서버가 고른 Beat → L4 켜기/끄기. 잠금은 그대로 지킨다 (꼭 넣기 = 켬, 꼭 빼기 = 끔).
  * → { nodes, onIds, excludedByLock: 서버는 골랐지만 꼭 빼기라 끈 L4 수, uncovered: Beat가 없는 L4 수 }
  */
