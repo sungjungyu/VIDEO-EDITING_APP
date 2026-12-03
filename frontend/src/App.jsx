@@ -20,6 +20,10 @@ const SCREENS = {
 export default function App() {
   const { currentScreen } = useProject();
   const Screen = SCREENS[currentScreen];
+  // 편집 화면(맨 앞 빈 상태·맨 뒤 가편집 적용)은 자기 상단 바가 있는 전체 화면 (캡컷 PC 편집 화면 배치)
+  if (currentScreen === 'editor') {
+    return <ErrorBoundary key="editor"><EditorScreen /></ErrorBoundary>;
+  }
   return (
     <div className="app-frame">
       <AppHeader />

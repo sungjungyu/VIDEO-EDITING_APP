@@ -446,38 +446,8 @@ details summary { cursor: pointer; font-size: 12px; color: var(--color-text-mute
 .app-main { padding: 0 16px; }
 .app-shell.fill { height: calc(100vh - var(--header-h) - 32px); }
 
-/* ── 가편집 화면: 플레이어 + 타임라인 (A안 web/ 배치 참고), 오른쪽 영상 정보 ── */
-:root { --timeline-h: 172px; }   /* 가편집 화면 타임라인 높이 (항상 화면 아래에 보이게 고정) */
-/* 전체 화면 단계(가편집·구조 편집)는 위쪽 바 + 본문이 100vh 안에 들어가고 페이지는 스크롤하지 않는다 */
+/* 편집 화면(캡컷 배치) 스타일은 components/editor/editor.css */
+:root { --timeline-h: 172px; }   /* 구조 편집 타임라인 높이 (항상 화면 아래에 보이게 고정) */
+/* 전체 화면 단계(구조 편집)는 위쪽 바 + 본문이 100vh 안에 들어가고 페이지는 스크롤하지 않는다 */
 .app-frame:has(.app-shell.fill) { height: 100vh; overflow: hidden; }
-.editor { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: minmax(0, 1fr); }
-.editor-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--color-border); }
-/* 플레이어는 남는 공간만. 영상은 그 안을 꽉 채우되 잘리지 않게(contain): 세로 영상이면 양옆, 가로 영상이면 위아래 여백.
-   재생 컨트롤은 video 요소 안에 그려지므로 영상 상자 = 플레이어 칸이면 늘 다 보인다 */
-.editor-player { flex: 1 1 auto; min-height: 0; position: relative; background: var(--color-video);
-  display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.editor-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-.editor-main > .rt { flex: none; height: var(--timeline-h); overflow: auto; }
-.editor-player-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 24px; max-width: 460px; }
-.editor-empty-title { font-size: 17px; font-weight: 700; }
-.editor-side { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; min-height: 0; overflow-y: auto; }
-.editor-info { display: grid; grid-template-columns: 56px 1fr; gap: 6px 10px; margin: 0; font-size: 12px; }
-.editor-info dt { color: var(--color-text-muted); }
-.editor-info dd { margin: 0; }
-.editor-planned { display: flex; flex-direction: column; gap: 6px; }
-.editor-side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .btn-icon { width: 28px; height: 28px; padding: 0; }
-
-/* 결과 타임라인 */
-.rt { border-top: 1px solid var(--color-border); padding: 8px 14px 12px; }
-.rt-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.rt-scroll { overflow-x: auto; }
-.rt-content { min-width: 100%; }
-.rt-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; }
-.rt-label { font-size: 11px; color: var(--color-text-subtle); }
-.rt-ruler { position: relative; height: 18px; }
-.rt-tick { position: absolute; top: 0; font-size: 10px; color: var(--color-text-subtle); transform: translateX(-2px); white-space: nowrap; }
-.rt-track { position: relative; height: 40px; border-radius: 6px; background: var(--color-video); border: 1px solid var(--color-border); cursor: pointer; overflow: hidden; }
-.rt-track[data-empty] { cursor: default; display: flex; align-items: center; justify-content: center; }
-.rt-seg { position: absolute; top: 4px; bottom: 4px; border-radius: 3px; border-right: 1px solid var(--color-video); }
-.rt-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--color-text); pointer-events: none; }

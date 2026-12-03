@@ -1,32 +1,34 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { USE_MOCK, getJob, getRenderResult, getTree } from '../../api/index.js';
-import { keepSegments } from '../../utils/groups.js';
-import ProgressBar from '../common/ProgressBar.jsx';
-import { fmtDuration } from '../../utils/format.js';
-import ResultTimeline from './ResultTimeline.jsx';
+import { USE_MOCK, clipProxyUrl, ensureProject, getJob, getRenderResult, getTree } from '../../api/index.js';
+import { fmtAspect, fmtDuration } from '../../utils/format.js';
+import { combinedCost, fmtKrw } from '../../utils/cost.js';
+import { resultLines, sceneBlocks } from '../../utils/editorData.js';
+import Icon from './icons.jsx';
+import CcTimeline from './CcTimeline.jsx';
+import useFrames from './useFrames.js';
+import './editor.css';
 
-// 가편집 화면 (11-15 미팅): 빈 화면에서 시작 → [영상 가져오기] → ①~③ → 렌더 → 결과가 여기로 돌아온다.
-// 배치는 A안 web/ 편집 화면(플레이어 + 타임라인)을 참고해 새로 그림. 수동 편집은 만들지 않는다(흐린 버튼 + 연동 예정).
-const PLANNED = ['문장 목록', 'AI에게 요청', '자막 모양'];
-
-function Player({ src, onTime, seekTo, emptyChildren }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (ref.current && seekTo != null) ref.current.currentTime = seekTo.t;
-  }, [seekTo]);
-  if (!src) return <div className="editor-player-empty">{emptyChildren}</div>;
-  return (
-    <video ref={ref} src={src} controls playsInline preload="metadata"
-           onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)}
-           className="editor-video" />
-  );
-}
-
+// 편집 화면 (12-03, 캡컷 PC 편집 화면 캡처 배치: capcut_empty.png / capcut_filled.png).
+// 맨 앞 빈 상태: [가져오기] → ① 영상 올리기 화면으로 넘어가 거기서 올린다 (12-04: 편집 화면에서는 올리지 않음).
+// 맨 뒤 가편집 적용 상태: 렌더 결과를 L4 장면 블록·대사 트랙으로 깔고 재생. 편집 도구는 모양만(연동 예정).
 const POLL_MS = 1500;
+const FPS = 30;
 
-/** 실제 모드: 렌더 중이면 작업을 폴링하고, 끝나면 결과(영상 + keep 구간)를 읽는다 */
-function useRenderResult(status, renderJobId, transition) {
+const tc = (sec) => {   // 00:00:00:00 (시:분:초:프레임)
+  const s = Math.max(0, sec || 0);
+  const f = Math.floor((s % 1) * FPS);
+  const p = (n) => String(Math.floor(n)).padStart(2, '0');
+  return `${p(s / 3600)}:${p((s % 3600) / 60)}:${p(s % 60)}:${p(f)}`;
+};
+const shotLabel = (iso) => {
+  if (!iso) return '촬영 시각 없음';
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/** 렌더 중이면 작업을 폴링하고, 끝나면 결과(영상·계획·트리·비용)를 읽는다 (예전 가편집 화면과 같은 동작) */
+function useRenderResult(status, renderJobId, analyzeJobId, transition) {
   const [job, setJob] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -57,125 +59,282 @@ function useRenderResult(status, renderJobId, transition) {
   useEffect(() => {
     if (USE_MOCK || status !== 'rendered') { setResult(null); return; }
     let stopped = false;
-    Promise.all([getRenderResult(), getTree().catch(() => ({ tree: [] }))])
-      .then(([r, tree]) => {
-        if (stopped || !r.render) return;
-        setResult({
-          src: r.src,
-          duration: r.render.duration,
-          segments: keepSegments(r.plan?.keep, tree.tree),
-          info: [
-            ['계획', fmtDuration(r.plan?.duration ?? 0)],
-            ['화질', `미리보기 ${r.render.width}×${r.render.height}`],
-            ['렌더', `${Math.round(r.render.elapsed_sec)}초`],
-          ],
-        });
-      })
-      .catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
+    Promise.all([
+      getRenderResult(),
+      getTree().catch(() => ({ tree: [], clips: [] })),
+      analyzeJobId ? getJob(analyzeJobId).catch(() => null) : null,
+    ]).then(([r, tree, aJob]) => {
+      if (stopped || !r.render) return;
+      const blocks = sceneBlocks(r.plan?.keep, tree.tree);
+      const usage = aJob?.metrics?.ai_usage;
+      setResult({
+        src: r.src, render: r.render, plan: r.plan, blocks, lines: resultLines(blocks, tree.sentences ?? []),
+        cost: usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null]]) : null,
+      });
+    }).catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
     return () => { stopped = true; };
   }, [status]);
 
   return { job, result, error };
 }
 
+function ClipThumb({ clip, filled }) {
+  const times = useMemo(() => (filled
+    ? [0.1, 0.3, 0.5, 0.7, 0.9].map(f => +(clip.duration * f).toFixed(2))
+    : [+(clip.duration * 0.1).toFixed(2)]), [clip.duration, filled]);
+  const frames = useFrames(USE_MOCK ? null : clipProxyUrl(clip.id), times, 70);
+  return (
+    <div className={filled ? 'cc-strip' : 'cc-tile-img'}>
+      {times.map(t => <span key={t} style={{ backgroundImage: frames[t] ? `url(${frames[t]})` : undefined }} />)}
+      {!filled && <em>{fmtDuration(clip.duration)}</em>}
+    </div>
+  );
+}
+
+function ResultThumb({ src, duration }) {
+  const times = useMemo(() => [0.1, 0.3, 0.5, 0.7, 0.9].map(f => +(duration * f).toFixed(2)), [duration]);
+  const frames = useFrames(src, times, 70);
+  return <div className="cc-strip">{times.map(t => <span key={t} style={{ backgroundImage: frames[t] ? `url(${frames[t]})` : undefined }} />)}</div>;
+}
+
 export default function EditorScreen() {
-  const { status, clips, navigate, transition, renderError, notice, setNotice, renderJobId } = useProject();
-  const { job, result, error: loadError } = useRenderResult(status, renderJobId, transition);
-  const [time, setTime] = useState(null);
-  const [seekTo, setSeekTo] = useState(null);
+  const { status, clips, navigate, transition, renderError, notice, setNotice, renderJobId, analyzeJobId } = useProject();
+  const { job, result, error: loadError } = useRenderResult(status, renderJobId, analyzeJobId, transition);
+  const filled = status === 'rendered' && !!result;
+  const [projectName, setProjectName] = useState('VIBE CUT 프로젝트');
+  const [toast, setToast] = useState(null);
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
+  const videoRef = useRef(null);
+  const toastTimer = useRef(null);
   const totalSec = clips.reduce((s, c) => s + (c.duration ?? 0), 0);
 
-  // mock: 렌더 진행 화면이 없어졌으므로 바로 끝난 것으로 둔다 (새 틀에서 열리기만)
+  useEffect(() => { if (!USE_MOCK) ensureProject().then(p => p?.name && setProjectName(p.name)).catch(() => {}); }, []);
+  // mock: 렌더 진행이 없으므로 바로 끝난 것으로 둔다
   useEffect(() => {
     if (!USE_MOCK || status !== 'rendering') return;
     const id = setTimeout(() => transition('RENDER_SUCCESS'), 800);
     return () => clearTimeout(id);
   }, [status]);
+  // 재생 중에는 매 프레임 재생 헤드를 옮긴다 (timeupdate는 1초에 4번뿐이라 헤드가 끊겨 보임)
+  useEffect(() => {
+    if (!playing) return;
+    let id;
+    const loop = () => { if (videoRef.current) setTime(videoRef.current.currentTime); id = requestAnimationFrame(loop); };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [playing]);
 
-  let empty;
-  if (status === 'created' || clips.length === 0) {
-    empty = (
-      <>
-        <div className="editor-empty-title">편집할 영상을 가져와 시작하세요</div>
-        <div className="lb">영상을 올리면 AI가 분석해 목차를 만들고, 고른 장면으로 가편집 영상을 만들어 여기에 보여 드려요</div>
-        <button className="btn-primary" onClick={() => navigate('s1')}>영상 가져오기</button>
-      </>
+  const planned = (msg = '연동 예정이에요') => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  };
+
+  // 가져오기: 올리기는 ① 영상 올리기 화면이 한다 (분석 결과가 있으면 거기서 초기화 확인도 받는다)
+  const openImport = () => navigate('s1');
+  const handleReset = () => {
+    if (status === 'created' && clips.length === 0) return;
+    if (window.confirm('처음부터 다시 시작할까요? 현재 작업이 모두 지워집니다.')) transition('RESET');
+  };
+
+  const seek = (t) => { if (videoRef.current) videoRef.current.currentTime = t; setTime(t); };
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {}); else v.pause();
+  };
+  const selected = result?.blocks.find(b => b.id === selectedId) ?? null;
+  const backTarget = status === 'clips_ready' ? ['s2', '요청 쓰기로'] : ['s4', '구조 편집으로 돌아가기'];
+  const canGoBack = ['analyzed', 'rendered', 'render_failed', 'clips_ready'].includes(status);
+
+  // ── 플레이어 영역 ──
+  let playerBody;
+  if (filled) {
+    playerBody = (
+      <video ref={videoRef} src={result.src} className="cc-video" playsInline preload="auto"
+             onClick={togglePlay} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+             onTimeUpdate={(e) => !playing && setTime(e.currentTarget.currentTime)} />
     );
   } else if (status === 'rendering') {
-    empty = (
-      <>
-        <div className="editor-empty-title">가편집 영상을 만드는 중…</div>
-        <div style={{ width: 'min(360px, 80vw)' }}><ProgressBar percent={job?.progress ?? 0} height={8} /></div>
-        <div className="lb">{loadError ?? job?.message ?? '렌더 작업을 기다리는 중'} · {Math.floor(job?.progress ?? 0)}%</div>
-      </>
+    const pct = Math.floor(job?.progress ?? 0);
+    playerBody = (
+      <div className="cc-player-msg">
+        <div className="cc-msg-title">가편집 영상을 만드는 중…</div>
+        <div className="cc-progress"><span style={{ width: `${pct}%` }} /></div>
+        <div className="cc-msg-sub">{loadError ?? job?.message ?? '렌더 작업을 기다리는 중'} · {pct}%</div>
+      </div>
     );
   } else if (status === 'render_failed') {
-    empty = (
-      <>
-        <div className="editor-empty-title" style={{ color: 'var(--color-danger)' }}>렌더에 실패했어요</div>
-        <div className="lb">{renderError?.message ?? ''}</div>
-        <button onClick={() => transition('BACK_TO_EDITOR')}>구조 편집으로</button>
-      </>
+    playerBody = (
+      <div className="cc-player-msg">
+        <div className="cc-msg-title danger">렌더에 실패했어요</div>
+        <div className="cc-msg-sub">{renderError?.message ?? ''}</div>
+        <button className="cc-btn" onClick={() => transition('BACK_TO_EDITOR')}>구조 편집으로</button>
+      </div>
     );
-  } else if (status === 'rendered' && USE_MOCK) {
-    empty = <div className="editor-empty-title">mock 모드: 결과 영상 없음</div>;
   } else if (status === 'rendered') {
-    empty = <div className="lb">{loadError ?? '결과를 불러오는 중…'}</div>;
-  } else {
-    const next = status === 'clips_ready' ? ['s2', '요청 쓰기'] : ['s4', '구조 편집으로'];
-    empty = (
-      <>
-        <div className="editor-empty-title">아직 가편집 결과가 없어요</div>
-        <div className="lb">구조 편집에서 장면을 고르고 [렌더]를 누르면 결과가 여기에 채워져요</div>
-        <button className="btn-primary" onClick={() => navigate(next[0])}>{next[1]}</button>
-      </>
+    playerBody = <div className="cc-player-msg"><div className="cc-msg-sub">{loadError ?? (USE_MOCK ? 'mock 모드: 결과 영상 없음' : '결과를 불러오는 중…')}</div></div>;
+  } else if (status === 'analyzed' || status === 'clips_ready') {
+    playerBody = (
+      <div className="cc-player-msg">
+        <div className="cc-msg-sub">아직 AI 가편집 결과가 없어요. 구조 편집에서 장면을 고르고 [렌더]를 누르면 여기로 넘어와요</div>
+      </div>
     );
   }
 
+  // ── 세부 정보 ──
+  const aspect = clips[0]?.width ? fmtAspect(clips[0].width, clips[0].height) : null;
+  let details;
+  if (selected) {
+    const path = selected.path.map(n => n.title);
+    const mine = result.lines.filter(l => l.blockId === selected.id);
+    const clipName = clips.find(c => c.id === selected.clipId)?.file ?? selected.clipId;
+    details = [
+      ['원본 클립', clipName],
+      ['원본 시간', `${fmtDuration(selected.srcStart)} ~ ${fmtDuration(selected.srcEnd)}`],
+      ['결과 위치', `${fmtDuration(selected.start)} ~ ${fmtDuration(selected.end)} · 렌더 조각 ${selected.pieces.length}개`],
+      ['목차 위치', path.length ? path.join(' › ') : '–'],
+      ['대사', mine.length ? <ul className="cc-lines">{mine.map(l => <li key={l.id}>{l.text}</li>)}</ul> : '(남은 대사 없음)'],
+    ];
+  } else if (filled) {
+    details = [
+      ['이름', projectName],
+      ['원본 → 결과', `${fmtDuration(totalSec)} → ${fmtDuration(result.render.duration)}`],
+      ['구간 수', `장면 ${result.blocks.length}개 · 렌더 조각 ${result.plan?.keep?.length ?? 0}개`],
+      ['렌더 시간', `${Math.round(result.render.elapsed_sec)}초 · 미리보기 ${result.render.width}×${result.render.height}`],
+      ['분석 비용', result.cost ? <span title={result.cost.lines.join('\n')}>{fmtKrw(result.cost.krw)}</span> : '–'],
+    ];
+  } else {
+    details = [
+      ['이름', projectName],
+      ['클립 수', `${clips.length}개`],
+      ['총 길이', fmtDuration(totalSec)],
+      ['가로 세로 비율', aspect ? `자동 (${aspect})` : '자동'],
+    ];
+  }
+
+  const duration = result?.render?.duration ?? 0;
+
   return (
-    <div className="app-shell fill editor">
-      <div className="editor-main">
-        <div className="editor-player">
-          <Player src={result?.src} onTime={setTime} seekTo={seekTo} emptyChildren={empty} />
-        </div>
-        <ResultTimeline segments={result?.segments ?? []} duration={result?.duration ?? 0} time={time}
-                        onSeek={(t) => setSeekTo({ t })} />
-      </div>
-
-      <aside className="editor-side">
-        {notice && (
-          <div className="warn">
-            <div>{notice}</div>
-            <button style={{ marginTop: 8, height: 28, fontSize: 12 }} onClick={() => setNotice(null)}>닫기</button>
-          </div>
-        )}
-        <div className="card">
-          <div className="sec" style={{ marginBottom: 8 }}>영상 정보</div>
-          <dl className="editor-info">
-            <dt>원본</dt><dd>{clips.length ? `클립 ${clips.length}개 · ${fmtDuration(totalSec)}` : '–'}</dd>
-            <dt>결과</dt><dd>{result ? fmtDuration(result.duration) : '–'}</dd>
-            {result?.info?.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
-          </dl>
-        </div>
-
-        <div className="card">
-          <div className="sec" style={{ marginBottom: 8 }}>편집 <span className="lb">연동 예정</span></div>
-          <div className="editor-planned">
-            {PLANNED.map(name => (
-              <button key={name} disabled title="연동 예정">{name}</button>
-            ))}
-          </div>
-        </div>
-
-        <div className="editor-side-bottom">
-          {clips.length > 0 && status !== 'created' && (
-            <button onClick={() => navigate(status === 'clips_ready' ? 's2' : 's4')} disabled={status === 'rendering'}>
-              {status === 'clips_ready' ? '요청 쓰기' : '구조 편집으로'}
+    <div className={`cc editor${filled ? ' filled' : ''}`}>
+      {/* 상단 바 */}
+      <header className="cc-top">
+        <button className="cc-brand" onClick={handleReset} title="처음으로 (작업 지우기)">
+          <span className="logo">V</span>VIBE CUT
+        </button>
+        <div className="cc-title">{projectName}</div>
+        <div className="cc-top-right">
+          {canGoBack && (
+            <button className="cc-topbtn" onClick={() => navigate(backTarget[0])}>
+              <Icon name="back" size={16} />{backTarget[1]}
             </button>
           )}
-          <button className="btn-primary" disabled title="연동 예정">내보내기 · 연동 예정</button>
+          <button className="cc-export" onClick={() => planned('최종 화질 내보내기는 연동 예정이에요')}>
+            <Icon name="export" size={18} />내보내기
+          </button>
         </div>
-      </aside>
+      </header>
+
+      {notice && (
+        <div className="cc-notice">{notice}<button onClick={() => setNotice(null)}>닫기</button></div>
+      )}
+
+      {/* 위쪽: 자료 / 플레이어 / 세부 정보 */}
+      <div className="cc-row">
+        <section className="cc-panel cc-media">
+          <div className="cc-tabs">
+            <button className="cc-tab on"><Icon name="media" size={22} />미디어</button>
+            <button className="cc-tab dim" onClick={() => planned('캡션은 연동 예정이에요')}><Icon name="caption" size={22} />캡션</button>
+          </div>
+          <div className="cc-media-body">
+            <nav className="cc-sub">
+              <div className="cc-sub-item group">가져오기<Icon name="chevUp" size={14} /></div>
+              <div className="cc-sub-item on">미디어</div>
+            </nav>
+            <div className="cc-media-content">
+              {filled ? (
+                <>
+                  <div className="cc-media-tools">
+                    <button className="cc-smallimport" onClick={openImport}><Icon name="plusCircle" size={18} />가져오기</button>
+                  </div>
+                  <div className="cc-all">모두</div>
+                  <div className="cc-list">
+                    <div className="cc-item">
+                      <ResultThumb src={result.src} duration={duration} />
+                      <span className="cc-badge">AI</span>
+                      <div className="cc-item-name">AI 가편집본 · {fmtDuration(duration)}</div>
+                    </div>
+                    {clips.map(c => (
+                      <div key={c.id} className="cc-item">
+                        <ClipThumb clip={c} filled />
+                        <div className="cc-item-name">{c.file} · {fmtDuration(c.duration)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button className={`cc-importbox${clips.length ? ' compact' : ''}`} onClick={openImport}>
+                    <div className="cc-import-title"><Icon name="plusCircle" size={24} />가져오기</div>
+                    <div className="cc-import-hint">누르면 ① 영상 올리기 화면으로 넘어가요<br />거기서 파일을 고르거나 끌어다 놓으세요</div>
+                  </button>
+                  {clips.length > 0 && (
+                    <div className="cc-grid">
+                      {clips.map(c => (
+                        <div key={c.id} className="cc-tile" title={c.file}>
+                          <ClipThumb clip={c} />
+                          <div className="cc-tile-name">{c.file}</div>
+                          <div className="cc-tile-meta">{shotLabel(c.shot_at)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <button className="cc-aistart" disabled={!clips.length} onClick={openImport}>
+                    <Icon name="sparkle" size={26} />
+                    <span>AI 가편집 시작</span>
+                    <small>{clips.length ? `클립 ${clips.length}개로 ① 영상 올리기부터 시작해요` : '먼저 영상을 가져오세요'}</small>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="cc-panel cc-player">
+          <div className="cc-head">플레이어</div>
+          <div className="cc-player-body">
+            <div className="cc-screen">{playerBody}</div>
+            <div className={`cc-controls${filled ? '' : ' dim'}`}>
+              <span className="cc-tc"><b>{tc(filled ? time : 0)}</b> / {tc(duration)}</span>
+              <button className="cc-play" onClick={togglePlay} disabled={!filled} aria-label={playing ? '일시정지' : '재생'}>
+                <Icon name={playing ? 'pause' : 'play'} size={22} />
+              </button>
+              <span className="cc-ctl-right">
+                <button onClick={() => planned()} title="연동 예정"><Icon name="subtitle" size={20} /></button>
+                <button onClick={() => planned()} title="연동 예정"><Icon name="scan" size={20} /></button>
+                <button className="cc-ratio" onClick={() => planned()} title="연동 예정">가로 세로 비율</button>
+                <button onClick={() => (filled ? videoRef.current?.requestFullscreen?.() : planned())} title="전체 화면"><Icon name="full" size={20} /></button>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="cc-panel cc-detail">
+          <div className="cc-head accent">세부 정보</div>
+          <dl className="cc-kv">
+            {details.map(([k, v]) => (<div key={k} className="cc-kv-row"><dt>{k}:</dt><dd>{v}</dd></div>))}
+          </dl>
+          {selected && <button className="cc-clear" onClick={() => setSelectedId(null)}>선택 해제</button>}
+        </section>
+      </div>
+
+      <CcTimeline filled={filled} blocks={result?.blocks ?? []} lines={result?.lines ?? []} duration={duration}
+                  time={time} src={result?.src} selectedId={selectedId} onSelect={setSelectedId} onSeek={seek}
+                  onPlanned={() => planned()} />
+
+      {toast && <div className="cc-toast">{toast}</div>}
     </div>
   );
 }

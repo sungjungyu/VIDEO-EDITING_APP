@@ -20,7 +20,7 @@ test('실제 API: 서버에서 프로젝트가 사라졌으면(서버 재시작)
   await page.goto(BASE + '/#s4');
   await page.reload();   // 해시만 바뀌면 다시 로드되지 않는다
   await expect(page.locator('text=서버가 다시 시작되어')).toBeVisible();
-  await expect(page.locator('text=편집할 영상을 가져와 시작하세요')).toBeVisible();   // 처음 화면 = 빈 가편집 화면
+  await expect(page.locator('.cc-importbox')).toBeVisible();   // 처음 화면 = 빈 편집 화면 (가져오기 상자)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vibecut_project')).status)).toBe('created');
 });
 
@@ -40,8 +40,8 @@ test('실제 API: 클립 2개 업로드 → 분석 완료, S3에 서버 단계�
   await page.reload();
 
   // S1: 업로드 → 클립 카드 2개
-  // 빈 가편집 화면에서 [영상 가져오기] → ① 영상 올리기
-  await page.click('button:has-text("영상 가져오기")');
+  // 빈 편집 화면 [가져오기] → ① 영상 올리기에서 업로드
+  await page.click('.cc-importbox');
   await page.locator('input[type=file]').setInputFiles(CLIPS);
   await expect(page.locator('.clip-card:not(.add-card)')).toHaveCount(CLIPS.length, { timeout: 120_000 });
   await page.click('button:has-text("다음: 요청 →")');
@@ -168,7 +168,9 @@ test('실제 API: 클립 2개 업로드 → 분석 완료, S3에 서버 단계�
   console.log('렌더 확인 창:', (await prep.innerText()).replace(/\s+/g, ' ').slice(0, 160));
   await prep.locator('button:has-text("렌더 시작")').click();
   await expect(page.locator('.editor')).toBeVisible();
-  await expect(page.locator('.app-step.current')).toContainText('④ 결과 확인');
+  // 편집 화면(캡컷 배치): 렌더 중 진행 표시 → 끝나면 가편집 적용 상태(.cc.filled)
+  await expect(page.locator('.cc.filled')).toBeVisible({ timeout: 180_000 });
+  await expect(page.locator('button:has-text("구조 편집으로 돌아가기")')).toBeVisible();
   const result = page.locator('.editor video');
   await expect(result).toHaveAttribute('src', new RegExp(`/api/projects/${pid}/renders/.+_preview\.mp4`), { timeout: 180_000 });
   await page.waitForFunction(() => { const v = document.querySelector('.editor video'); return v && v.readyState >= 1 && v.duration > 0; },
