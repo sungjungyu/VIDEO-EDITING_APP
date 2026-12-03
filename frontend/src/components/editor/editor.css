@@ -235,3 +235,8 @@
 .cc-cost-lines { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: #bdbdbd; }
 .cc-summary-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
 .cc-btn.big { height: 40px; padding: 0 22px; font-size: 15px; font-weight: 600; }
+.cc-two { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; }
+.cc-two > div > span { display: block; font-size: 12px; color: var(--cc-muted); margin-bottom: 2px; }
+.cc-two b { display: block; font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 2px; }
+.cc-two b.accent { color: var(--cc-accent); }
+.cc-two small { display: block; font-size: 11px; color: #9a9a9a; margin-top: 2px; }

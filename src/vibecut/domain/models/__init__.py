@@ -26,11 +26,12 @@ from .plan import (
     TimeRange,
     default_styles,
 )
-from .project import AnalysisState, ClipInfo, Project, RenderInfo
+from .project import AnalysisState, ClipInfo, Project, RenderInfo, SelectRun
 
 __all__ = [
     "Analysis", "AnalysisState", "Beat", "BenchCase", "BenchClip", "ClipInfo", "ClipSpan", "EditPlan", "Effect",
     "GoldLabel", "Job", "JobStatus", "KeepRange", "MusicSpec", "gold_reason",
-    "Line", "LineDecision", "OutputSpec", "PlanOptions", "Project", "RenderInfo", "Scene", "Selection", "StyleSpec",
+    "Line", "LineDecision", "OutputSpec", "PlanOptions", "Project", "RenderInfo", "Scene", "SelectRun", "Selection",
+    "StyleSpec",
     "SubtitleEvent", "TimeRange", "Word", "beats_by_id", "default_styles", "now_iso",
 ]

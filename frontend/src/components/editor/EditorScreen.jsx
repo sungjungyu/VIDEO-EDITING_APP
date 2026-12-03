@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
 import { USE_MOCK, clipProxyUrl, ensureProject, getAnalysis, getJob, getMetrics, getRenderResult, getSelectUsage, getTree,
+  sumSelectRuns,
   startRender }
   from '../../api/index.js';
 import { fmtAspect, fmtDuration } from '../../utils/format.js';
@@ -8,6 +9,7 @@ import { combinedCost, fmtKrw } from '../../utils/cost.js';
 import { resultLines, sceneBlocks } from '../../utils/editorData.js';
 import { planSceneCount } from '../../utils/beatMap.js';
 import { buildSummary } from '../../utils/summary.js';
+import { firstRunRecord } from '../../utils/firstRun.js';
 import SummaryCard from './SummaryCard.jsx';
 import Icon from './icons.jsx';
 import CcTimeline from './CcTimeline.jsx';
@@ -79,10 +81,15 @@ function useRenderResult(status, renderJobId, analyzeJobId, transition) {
         getMetrics().catch(() => null),
       ]);
       if (stopped) return;
-      const selectUsage = getSelectUsage();
+      // AI 장면 선택 기록: 서버 프로젝트(select_runs, 어느 브라우저에서나) → 없으면 이 브라우저 기록
+      const selectUsage = sumSelectRuns(r.project) ?? getSelectUsage();
       // 분석 비용 = 분석 작업 + 목차 정리 + 구조 편집에서 누른 AI 장면 선택(장면 점수)
-      const cost = usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null],
+      const treeUsage = tree.meta?.ai_usage ?? null;
+      const cost = usage ? combinedCost([['분석', usage], ['목차 정리', treeUsage],
         ...(selectUsage ? [['AI 장면 선택', selectUsage]] : [])]) : null;
+      const parts = [usage, treeUsage, selectUsage].filter(Boolean);
+      const aiCalls = parts.length ? { requests: parts.reduce((s, u) => s + (u.requests ?? 0), 0),
+                                       cacheHits: parts.reduce((s, u) => s + (u.cache_hits ?? 0), 0) } : null;
       let request = null;
       try { request = JSON.parse(localStorage.getItem('vibecut_project') ?? '{}').request ?? null; } catch { /* 없음 */ }
       setResult({
@@ -90,7 +97,8 @@ function useRenderResult(status, renderJobId, analyzeJobId, transition) {
         sceneCount: planSceneCount(sel, beats, tree.tree) ?? blocks.length,
         cost,
         summary: buildSummary({ render: r.render, plan: r.plan, metrics, treeMeta: tree.meta, blocks, request,
-                                stages: aJob?.metrics?.stages ?? null, selectUsage, cost }),
+                                stages: aJob?.metrics?.stages ?? null, selectUsage, cost, aiCalls,
+                                firstRun: firstRunRecord(r.project?.clips) }),
       });
     }).catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
     return () => { stopped = true; };

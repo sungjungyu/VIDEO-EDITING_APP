@@ -99,7 +99,11 @@ export function ProjectProvider({ children }) {
   // 렌더 작업 id: START_RENDER에 실어 보내고, 가편집 화면이 폴링한다 (새로고침해도 이어서)
   const [renderJobId,    setRenderJobId]    = useState(stored.renderJobId ?? null);
   // 화면 위에 한 번 보여 줄 안내 (예: 서버 재시작으로 프로젝트가 지워짐)
-  const [notice,         setNotice]         = useState(null);
+  // ?project= 로 열기에 실패했으면 그 안내로 시작 (main.jsx). 지우기는 effect에서 (StrictMode는 초기화를 두 번 부른다)
+  const [notice,         setNotice]         = useState(() => {
+    try { return sessionStorage.getItem('vibecut_open_notice'); } catch { return null; }
+  });
+  useEffect(() => { try { sessionStorage.removeItem('vibecut_open_notice'); } catch { /* 없음 */ } }, []);
 
   const statusRef = useRef(initStatus);
   useEffect(() => { statusRef.current = status; }, [status]);

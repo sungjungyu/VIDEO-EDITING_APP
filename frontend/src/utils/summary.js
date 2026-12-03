@@ -8,7 +8,10 @@
 //   stages  : 분석 작업 metrics.stages {audio, transcribe_and_scenes, judge, beats} (초)
 //   selectUsage: 화면에 쌓인 AI 장면 선택 사용량 (elapsed_sec 포함) 또는 null
 //   cost    : combinedCost 결과 { krw, lines } 또는 null
-export function buildSummary({ render, plan, metrics, treeMeta, blocks = [], request, stages, selectUsage, cost }) {
+//   aiCalls : 이번 실행 Gemini { requests, cacheHits } (분석+목차+장면 선택 합) — 0회·캐시만이면 "캐시 재사용으로 0원"
+//   firstRun: 같은 영상 첫 분석 실측 { sec, krw, source, scope } 또는 null (utils/firstRun.js)
+export function buildSummary({ render, plan, metrics, treeMeta, blocks = [], request, stages, selectUsage, cost,
+                               aiCalls = null, firstRun = null }) {
   const result = render?.duration ?? null;
   const target = plan?.selection?.target_sec ?? metrics?.target_sec ?? request?.target_sec ?? null;
   const sel = plan?.selection;
@@ -42,6 +45,8 @@ export function buildSummary({ render, plan, metrics, treeMeta, blocks = [], req
     lines: metrics?.lines ?? null,
     costKrw: cost?.krw ?? null,
     costLines: cost?.lines ?? [],
+    cacheOnly: aiCalls != null && aiCalls.requests === 0 && aiCalls.cacheHits > 0,
+    firstRun,
     times: [
       ['분석', analysisSec],
       ['목차 정리', treeMeta?.elapsed_sec ?? null],

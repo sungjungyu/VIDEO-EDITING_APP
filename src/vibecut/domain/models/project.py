@@ -56,6 +56,15 @@ class RenderInfo(BaseModel):
     created_at: str = Field(default_factory=now_iso)
 
 
+class SelectRun(BaseModel):
+    """AI 장면 선택(POST /select mode=auto) 한 번의 기록 — 화면 비용·시간 표시가 어느 브라우저에서나 보이게 (12-04)."""
+    at: str = Field(default_factory=now_iso)
+    engine: str = ""                   # ai | rule
+    target_sec: float | None = None
+    elapsed_sec: float = 0.0           # 서버에서 잰 장면 선택 시간 (Gemini 장면 점수 + 분량 계산)
+    usage: dict = Field(default_factory=dict)   # Usage.to_dict(): requests, cache_hits, tokens_by_model …
+
+
 class Project(BaseModel):
     project_id: str
     name: str = "새 프로젝트"
@@ -65,6 +74,7 @@ class Project(BaseModel):
     timeline: list[str] = Field(default_factory=list)   # 편집에 쓰는 클립 순서
     analysis: AnalysisState = Field(default_factory=AnalysisState)
     renders: list[RenderInfo] = Field(default_factory=list)
+    select_runs: list[SelectRun] = Field(default_factory=list)   # AI 장면 선택 기록 (오래된 것이 앞)
 
     def clip(self, clip_id: str) -> ClipInfo | None:
         return next((c for c in self.clips if c.clip_id == clip_id), None)

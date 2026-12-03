@@ -69,6 +69,8 @@ export async function selectAuto(selection, treeData) {
 export async function getPlanView()            { return { plan: { duration: 0, selection: { mode: 'auto' }, warnings: [] }, issues: [] }; }
 export function getSelectUsage()               { return null; }
 export async function getMetrics()             { return null; }
+export function sumSelectRuns()                { return null; }
+export async function openProjectFromUrl()     { return false; }
 export function clipProxyUrl()                 { return null; }   // mock S4 상세는 자리표시 그림
 // mock: 렌더 연결 없음 (새 틀에서 열리기만)
 export async function savePlanRanges()         { return { plan: { duration: 0, warnings: [] }, issues: [] }; }

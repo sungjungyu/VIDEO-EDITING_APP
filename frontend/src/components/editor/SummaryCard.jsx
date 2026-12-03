@@ -72,16 +72,38 @@ export default function SummaryCard({ s, onClose }) {
           </section>
 
           <section>
-            <h4>총비용 (분석 + 목차 + 장면 선택)</h4>
-            <p className="cc-big" title={s.costLines.join('\n')}>{s.costKrw != null ? fmtKrw(s.costKrw) : NONE}</p>
+            <h4>비용</h4>
+            <div className="cc-two">
+              <div>
+                <span>처음 분석</span>
+                <b>{s.firstRun ? `약 ${fmtKrw(s.firstRun.krw)}` : NONE}</b>
+                {s.firstRun && <small>{s.firstRun.scope} · {s.firstRun.source}</small>}
+              </div>
+              <div title={s.costLines.join('\n')}>
+                <span>이번 실행 (분석 + 목차 + 장면 선택)</span>
+                <b className="accent">{s.costKrw != null ? fmtKrw(s.costKrw) : NONE}</b>
+                {s.cacheOnly && <small>캐시 재사용으로 0원</small>}
+              </div>
+            </div>
             {s.costLines.length > 0 && <ul className="cc-cost-lines">{s.costLines.map(l => <li key={l}>{l}</li>)}</ul>}
           </section>
 
           <section>
-            <h4>단계별 처리 시간 (이번 실행)</h4>
-            <dl className="cc-mini">
-              {s.times.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{sec(v)}</dd></Fragment>)}
-            </dl>
+            <h4>처리 시간</h4>
+            <div className="cc-two">
+              <div>
+                <span>처음 분석</span>
+                <b>{s.firstRun ? sec(s.firstRun.sec) : NONE}</b>
+                {s.firstRun && <small>{s.firstRun.scope} · {s.firstRun.source}</small>}
+              </div>
+              <div>
+                <span>이번 실행</span>
+                <dl className="cc-mini">
+                  {s.times.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{sec(v)}</dd></Fragment>)}
+                </dl>
+                {s.cacheOnly && <small>분석·목차·장면 선택은 캐시 재사용</small>}
+              </div>
+            </div>
           </section>
         </div>
 

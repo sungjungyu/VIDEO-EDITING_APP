@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 
 from ...ai.client import Usage
+from ...domain.models import SelectRun
 from ...errors import BadRequest, NotFound
 from ...services import bench as bench_service
 from ...services import editing as editing_service
@@ -81,9 +84,14 @@ async def select(request: Request, project_id: str, body: SelectRequest) -> dict
     app = state(request)
     usage = Usage()            # 이 요청의 Gemini 사용량만 따로 모아 돌려준다 (화면 비용 표시: 장면 점수)
     client = app.ai.with_usage(usage) if app.ai is not None else None
+    started = time.perf_counter()
     project, plan, engine, warnings = await run_in_threadpool(
         editing_service.select, app.store, client, project_id, body.mode, body.target_sec, body.user_prompt,
         body.locked_ids, body.beat_ids, body.profile)
+    if body.mode == "auto":    # 어느 브라우저에서 열어도 장면 선택 비용·시간이 보이게 프로젝트에 남긴다 (12-04)
+        run = SelectRun(engine=engine, target_sec=body.target_sec, usage=usage.to_dict(),
+                        elapsed_sec=round(time.perf_counter() - started, 2))
+        project = app.store.update(project_id, lambda p: p.select_runs.append(run))
     view = plan_view(app, project, plan)
     view.update({"engine": engine, "warnings": warnings, "ai_usage": usage.to_dict()})
     return view

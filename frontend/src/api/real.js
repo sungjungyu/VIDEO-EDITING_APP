@@ -202,7 +202,45 @@ export async function getRenderResult() {
   const pid = storedProjectId();
   const [project, view] = await Promise.all([request('GET', `/projects/${pid}`), request('GET', `/projects/${pid}/plan`)]);
   const render = project.renders?.[0] ?? null;          // 서버 목록은 최신이 앞
-  return { render, plan: view.plan, src: render ? `${BASE}/projects/${pid}/renders/${render.file}` : null };
+  return { render, plan: view.plan, project, src: render ? `${BASE}/projects/${pid}/renders/${render.file}` : null };
+}
+
+/** 서버 프로젝트에 남은 AI 장면 선택 기록(select_runs) 합 { requests, cache_hits, tokens_by_model, elapsed_sec, runs } 또는 null */
+export function sumSelectRuns(project) {
+  const runs = project?.select_runs ?? [];
+  if (!runs.length) return null;
+  return sumUsages(runs.map(r => ({ ...r.usage, elapsed_sec: r.elapsed_sec })));
+}
+
+/**
+ * 주소의 ?project=<id>로 그 서버 프로젝트를 연다 (시연용: 다른 브라우저에서 만든 프로젝트를 이 브라우저에서).
+ * 화면 상태(클립·분석 작업·요청)를 서버에서 다시 만들어 저장하고, 결과 요약 카드가 다시 뜨게 한다.
+ * → true(열었음) / false(주소에 없음) / 실패 안내 문자열
+ */
+export async function openProjectFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const pid = params.get('project');
+  if (!pid) return false;
+  try {
+    const [project, jobs, view] = await Promise.all([request('GET', `/projects/${pid}`),
+      request('GET', `/projects/${pid}/jobs`), request('GET', `/projects/${pid}/plan`)]);
+    const analyze = jobs.find(j => j.kind === 'analyze' && j.status === 'done');
+    const status = project.renders?.length ? 'rendered' : project.analysis?.status === 'done' ? 'analyzed'
+      : project.clips?.length ? 'clips_ready' : 'created';
+    const sel = view.plan?.selection ?? {};
+    const [oneLine, ...rest] = (sel.user_prompt ?? '').split('\n');
+    const req = sel.user_prompt || sel.target_sec
+      ? { one_line: oneLine ?? '', intent: rest.join('\n'), target_sec: sel.target_sec ?? null } : null;
+    storeProjectId(pid);
+    localStorage.setItem('vibecut_project', JSON.stringify({ status, clips: toUiClips(project),
+      analyzeJobId: analyze?.job_id ?? null, request: req }));
+    if (project.renders?.[0]) localStorage.removeItem(`vibecut_summary_seen_${project.renders[0].render_id}`);
+    return true;
+  } catch (e) {
+    return `프로젝트 ${pid}를 열지 못했어요. (${e.message})`;
+  } finally {
+    window.history.replaceState(null, '', window.location.pathname + '#editor');
+  }
 }
 
 /** 클립 미리보기 영상(proxy) 주소 — S4 상세 패널 재생용 (Range 요청 지원) */
@@ -298,6 +336,9 @@ export function getSelectUsage() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(selectUsageKey()) ?? '[]'); } catch { /* 없음 */ }
   if (!list.length) return null;
+  return sumUsages(list);
+}
+function sumUsages(list) {
   const sum = { requests: 0, cache_hits: 0, tokens_by_model: {}, elapsed_sec: 0, runs: list.length };
   for (const u of list) {
     sum.elapsed_sec += u.elapsed_sec ?? 0;      // 화면에서 잰 장면 선택 시간 (누른 횟수만큼 합)

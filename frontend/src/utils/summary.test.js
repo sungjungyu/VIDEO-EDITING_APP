@@ -26,6 +26,14 @@ describe('buildSummary', () => {
     expect(s.intent).toBeNull();
     expect(s.times).toEqual([['분석', 6], ['목차 정리', 0.3], ['AI 장면 선택', 94.5], ['렌더', 3000]]);
   });
+  it('이번 실행이 캐시로만 돌았으면 cacheOnly, 첫 분석 기록은 그대로 넘긴다', () => {
+    const first = { sec: 484.6, krw: 601, source: '12-03 측정 기록', scope: '분석 + 목차' };
+    const s = buildSummary({ render: { duration: 300 }, aiCalls: { requests: 0, cacheHits: 6 }, firstRun: first });
+    expect(s.cacheOnly).toBe(true);
+    expect(s.firstRun).toBe(first);
+    expect(buildSummary({ aiCalls: { requests: 1, cacheHits: 5 } }).cacheOnly).toBe(false);
+    expect(buildSummary({}).cacheOnly).toBe(false);
+  });
   it('기록이 없으면 null (지어내지 않는다)', () => {
     const s = buildSummary({ render: { duration: 300 }, plan: { selection: { mode: 'ranges', target_sec: 300 } } });
     expect(s.mustCount).toBeNull();                            // AI 장면 선택을 쓰지 않음

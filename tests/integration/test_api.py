@@ -70,6 +70,10 @@ def test_full_flow(settings, media):
         sel = client.post(f"/api/projects/{pid}/select", json={"mode": "auto", "target_sec": 9.0}).json()
         assert sel["engine"] == "rule" and sel["plan"]["selection"]["mode"] == "auto"
         assert sel["plan"]["duration"] < full
+        # 장면 선택 기록이 프로젝트에 남는다 (어느 브라우저에서 열어도 비용·시간이 보이게, 12-04)
+        runs = client.get(f"/api/projects/{pid}").json()["select_runs"]
+        assert len(runs) == 1 and runs[0]["engine"] == "rule" and runs[0]["target_sec"] == 9.0
+        assert runs[0]["elapsed_sec"] >= 0 and "requests" in runs[0]["usage"]
 
         first = analysis["lines"][0]["seg_id"]
         before = client.post(f"/api/projects/{pid}/select", json={"mode": "all"}).json()["plan"]["duration"]
