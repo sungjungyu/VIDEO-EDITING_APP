@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { USE_MOCK, clipProxyUrl, ensureProject, getAnalysis, getJob, getRenderResult, getSelectUsage, getTree, startRender }
+import { USE_MOCK, clipProxyUrl, ensureProject, getAnalysis, getJob, getMetrics, getRenderResult, getSelectUsage, getTree,
+  startRender }
   from '../../api/index.js';
 import { fmtAspect, fmtDuration } from '../../utils/format.js';
 import { combinedCost, fmtKrw } from '../../utils/cost.js';
 import { resultLines, sceneBlocks } from '../../utils/editorData.js';
 import { planSceneCount } from '../../utils/beatMap.js';
+import { buildSummary } from '../../utils/summary.js';
+import SummaryCard from './SummaryCard.jsx';
 import Icon from './icons.jsx';
 import CcTimeline from './CcTimeline.jsx';
 import useFrames from './useFrames.js';
@@ -71,14 +74,23 @@ function useRenderResult(status, renderJobId, analyzeJobId, transition) {
       const usage = aJob?.metrics?.ai_usage;
       // 장면 수: S4와 같은 기준 (AI 계획이면 Beat 시간의 절반 이상을 고른 L4, 켠 장면 계획이면 켠 L4 수)
       const sel = r.plan?.selection;
-      const beats = sel?.mode === 'auto' ? (await getAnalysis().catch(() => null))?.beats ?? [] : [];
+      const [beats, metrics] = await Promise.all([
+        sel?.mode === 'auto' ? getAnalysis().then(a => a?.beats ?? []).catch(() => []) : [],
+        getMetrics().catch(() => null),
+      ]);
       if (stopped) return;
+      const selectUsage = getSelectUsage();
+      // 분석 비용 = 분석 작업 + 목차 정리 + 구조 편집에서 누른 AI 장면 선택(장면 점수)
+      const cost = usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null],
+        ...(selectUsage ? [['AI 장면 선택', selectUsage]] : [])]) : null;
+      let request = null;
+      try { request = JSON.parse(localStorage.getItem('vibecut_project') ?? '{}').request ?? null; } catch { /* 없음 */ }
       setResult({
         src: r.src, render: r.render, plan: r.plan, blocks, lines: resultLines(blocks, tree.sentences ?? []),
         sceneCount: planSceneCount(sel, beats, tree.tree) ?? blocks.length,
-        // 분석 비용 = 분석 작업 + 목차 정리 + 구조 편집에서 누른 AI 장면 선택(장면 점수)
-        cost: usage ? combinedCost([['분석', usage], ['목차 정리', tree.meta?.ai_usage ?? null],
-          ...(getSelectUsage() ? [['AI 장면 선택', getSelectUsage()]] : [])]) : null,
+        cost,
+        summary: buildSummary({ render: r.render, plan: r.plan, metrics, treeMeta: tree.meta, blocks, request,
+                                stages: aJob?.metrics?.stages ?? null, selectUsage, cost }),
       });
     }).catch(e => !stopped && setError(`결과를 불러오지 못했어요. (${e.message})`));
     return () => { stopped = true; };
@@ -115,9 +127,22 @@ export default function EditorScreen() {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+  // 가편집 요약 카드: 렌더 결과마다 처음 깔릴 때 한 번 띄운다 ("편집 화면으로 넘어가기"로 닫음, 세부 정보에서 다시 열기)
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const videoRef = useRef(null);
   const toastTimer = useRef(null);
   const totalSec = clips.reduce((s, c) => s + (c.duration ?? 0), 0);
+  const summaryKey = result?.render?.render_id ? `vibecut_summary_seen_${result.render.render_id}` : null;
+  useEffect(() => {
+    if (!summaryKey) return;
+    let seen = false;
+    try { seen = localStorage.getItem(summaryKey) === '1'; } catch { /* 저장소 없음 */ }
+    if (!seen) setSummaryOpen(true);
+  }, [summaryKey]);
+  const closeSummary = () => {
+    setSummaryOpen(false);
+    try { if (summaryKey) localStorage.setItem(summaryKey, '1'); } catch { /* 저장 못 해도 닫힘 */ }
+  };
 
   useEffect(() => { if (!USE_MOCK) ensureProject().then(p => p?.name && setProjectName(p.name)).catch(() => {}); }, []);
   // mock: 렌더 진행이 없으므로 바로 끝난 것으로 둔다
@@ -357,6 +382,9 @@ export default function EditorScreen() {
             {details.map(([k, v]) => (<div key={k} className="cc-kv-row"><dt>{k}:</dt><dd>{v}</dd></div>))}
           </dl>
           {selected && <button className="cc-clear" onClick={() => setSelectedId(null)}>선택 해제</button>}
+          {filled && !selected && result?.summary && (
+            <button className="cc-clear" onClick={() => setSummaryOpen(true)}>가편집 요약 보기</button>
+          )}
         </section>
       </div>
 
@@ -365,6 +393,7 @@ export default function EditorScreen() {
                   onPlanned={() => planned()} />
 
       {toast && <div className="cc-toast">{toast}</div>}
+      {filled && summaryOpen && result?.summary && <SummaryCard s={result.summary} onClose={closeSummary} />}
     </div>
   );
 }

@@ -21,6 +21,7 @@ export const autoCompress      = (...a) => api.autoCompress(...a);
 export const selectAuto        = (...a) => api.selectAuto(...a);
 export const getPlanView       = (...a) => api.getPlanView(...a);
 export const getSelectUsage    = (...a) => api.getSelectUsage(...a);
+export const getMetrics        = (...a) => api.getMetrics(...a);
 
 export const ensureProject     = (...a) => api.ensureProject(...a);
 export const checkProject      = (...a) => api.checkProject(...a);

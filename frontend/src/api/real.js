@@ -262,15 +262,21 @@ export async function selectAuto(selection, treeData) {
   let req = {};
   try { req = JSON.parse(localStorage.getItem('vibecut_project') ?? '{}').request ?? {}; } catch { /* 없음 */ }
   const userPrompt = [req.one_line, req.intent].map(s => (s ?? '').trim()).filter(Boolean).join('\n');
+  const t0 = performance.now();
   const view = await request('POST', `/projects/${pid}/select`, {
     mode: 'auto', target_sec: selection.target_sec, user_prompt: userPrompt,
     locked_ids: lockedBeatIds(analysis.beats, sceneOf, selection.nodes),
   });
   const picked = view.plan?.selection ?? {};
   const applied = applyServerSelection(selection.nodes, analysis.beats, sceneOf, picked.beat_ids, picked.reasons);
-  if (view.ai_usage) addSelectUsage(view.ai_usage);
+  if (view.ai_usage) addSelectUsage({ ...view.ai_usage, elapsed_sec: (performance.now() - t0) / 1000 });
   return { ...applied, engine: view.engine, warnings: view.warnings ?? [], planSec: view.plan?.duration ?? null,
            beatCount: picked.beat_ids?.length ?? 0, userPrompt };
+}
+
+/** 결과 지표 (eval/metrics): source_sec, output_sec, target_sec, lines, lines_cut, word_cuts, keep_ranges … */
+export async function getMetrics() {
+  return request('GET', `/projects/${storedProjectId()}/metrics`);
 }
 
 /** 서버에 저장된 지금 편집 계획 (AI 선택 직후에는 서버가 고른 Beat 계획 = 그대로 렌더할 계획) */
@@ -292,8 +298,9 @@ export function getSelectUsage() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(selectUsageKey()) ?? '[]'); } catch { /* 없음 */ }
   if (!list.length) return null;
-  const sum = { requests: 0, cache_hits: 0, tokens_by_model: {} };
+  const sum = { requests: 0, cache_hits: 0, tokens_by_model: {}, elapsed_sec: 0, runs: list.length };
   for (const u of list) {
+    sum.elapsed_sec += u.elapsed_sec ?? 0;      // 화면에서 잰 장면 선택 시간 (누른 횟수만큼 합)
     sum.requests += u.requests ?? 0;
     sum.cache_hits += u.cache_hits ?? 0;
     for (const [m, [i, o]] of Object.entries(u.tokens_by_model ?? {})) {
