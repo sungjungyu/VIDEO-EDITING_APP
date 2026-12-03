@@ -76,6 +76,41 @@ def test_select_beats_offline_reaches_target(target):
     assert selection.reasons and selection.ai_beat_ids == selection.beat_ids
 
 
+class FakeScoreClient:
+    """장면 점수 응답 흉내: id·score·must·never만 (reason 없음, 12-04). 받은 인자를 기억한다"""
+
+    def __init__(self, items):
+        self.items, self.kwargs = items, None
+
+    def generate_json(self, prompt, schema, **kwargs):
+        self.kwargs = kwargs
+        return {"scores": self.items}
+
+
+def test_select_beats_ai_must_is_included_never_is_excluded_and_output_cap_raised():
+    analysis, clip = beat_analysis()
+    speech = [b.beat_id for b in analysis.beats if b.kind == "speech"]
+    must_id, never_id = speech[7], speech[0]          # 마지막 장면은 꼭 넣기, 첫 장면은 빼기
+    items = [{"id": b.beat_id, "score": 0.9 if b.beat_id == never_id else 0.1 if b.beat_id == must_id else 0.5,
+              "must": b.beat_id == must_id, "never": b.beat_id == never_id} for b in analysis.beats]
+    client = FakeScoreClient(items)
+    selection, engine, warnings = select_beats(analysis, {"c01": clip}, EditPlan(), {}, 40.0, "", [], {}, client)
+    assert engine == "ai" and not warnings
+    assert client.kwargs["max_output_tokens"] == 32768
+    assert must_id in selection.beat_ids                 # 점수가 낮아도 꼭 들어간다
+    assert never_id not in selection.beat_ids            # 점수가 높아도 빠진다
+    assert selection.reasons[must_id].startswith("AI 점수 0.10 · 요청상 꼭 넣기")
+
+
+def test_select_beats_ai_missing_scores_warn_and_keep_rule_scores():
+    analysis, clip = beat_analysis()
+    items = [{"id": b.beat_id, "score": 0.5, "must": False, "never": False} for b in analysis.beats[:-3]]
+    _, engine, warnings = select_beats(analysis, {"c01": clip}, EditPlan(), {}, 40.0, "", [], {},
+                                       FakeScoreClient(items))
+    assert engine == "ai"
+    assert any("장면 3개의 점수를 빠뜨려" in w for w in warnings)
+
+
 def test_score_beats_penalizes_repeated_content_and_avoided_words():
     lines = [Line(seg_id="a", clip_id="c01", start=0, end=5, text="이 카페 라떼가 정말 맛있어요"),
              Line(seg_id="b", clip_id="c01", start=10, end=15, text="이 카페 라떼가 정말 맛있어요 진짜로"),

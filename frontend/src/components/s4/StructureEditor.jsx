@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { getTree, getSelection, autoCompress, saveSelection, savePlanRanges, startRender, USE_MOCK } from '../../api/index.js';
-import { toggle, setLock, getTotalSec, applyAISelection, findNodePath } from '../../logic/selection.js';
+import { getTree, getSelection, selectAuto, saveSelection, savePlanRanges, startRender, USE_MOCK } from '../../api/index.js';
+import { toggle, setLock, getTotalSec, findNodePath } from '../../logic/selection.js';
 import { fmtDuration } from '../../utils/format.js';
 import MillerColumns from './MillerColumns.jsx';
 import DetailPanel from './DetailPanel.jsx';
@@ -16,7 +16,7 @@ export default function StructureEditor() {
   const [bigView,       setBigView]       = useState(false);  // 크게 보기: L1~L3 열을 접고 영상·대사를 크게
   const [blockedMsg,   setBlockedMsg]   = useState('');
   const [aiLoading,    setAiLoading]    = useState(false);
-  const [compressNote, setCompressNote] = useState('');      // 자동 채우기 결과 문구 (화면 임시 계산임을 알린다)
+  const [compressNote, setCompressNote] = useState(null);    // AI로 목표 분량 채우기 결과 문구 { tone, text }
   const [renderPrep,   setRenderPrep]   = useState(null);    // 렌더 확인 창: { loading } | { plan, issues } | { error }
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export default function StructureEditor() {
   }, [selection, status, transition, setSelection]);
 
   const handleToggle = (nodeId) => {
-    setCompressNote('');
+    setCompressNote(null);
     const { nodes: newNodes, blocked, lock } = toggle(selNodes, nodeId, treeData ?? { tree: [] });
     if (blocked) {
       // Determine lock type from the current node's state
@@ -61,7 +61,7 @@ export default function StructureEditor() {
   };
 
   const handleLock = (nodeId, lockType) => {
-    setCompressNote('');
+    setCompressNote(null);
     const newNodes = setLock(selNodes, nodeId, lockType, treeData ?? { tree: [] });
     updateNodes(newNodes);
   };
@@ -98,14 +98,33 @@ export default function StructureEditor() {
     setSelectedNode(sceneNode ?? null);
   };
 
+  // AI로 목표 분량 채우기 (12-04): 서버 POST /select (Gemini 장면 점수 + 동적계획법) → L4 켜기/끄기.
+  // S2 한 줄 설명·편집 의도, 목표 분량, 꼭 넣기 잠금을 보낸다. 실패하면 선택을 바꾸지 않는다
   const handleAICompress = async () => {
     setAiLoading(true);
+    setCompressNote({ tone: 'muted', text: '서버에서 장면 점수(Gemini)와 분량 계산 중 · 1시간 영상은 수십 초 걸려요' });
     try {
-      const result = await autoCompress(selection, treeData);
-      const newNodes = applyAISelection(selNodes, result);
-      updateNodes(newNodes);
-      const filled = getTotalSec(newNodes, treeData ?? { tree: [] });
-      setCompressNote(`임시 계산(화면 안에서 짧은 장면부터 채움): ${fmtDuration(filled)} / 목표 ${targetLabel} · 서버 계산 연결 예정`);
+      const r = await selectAuto(selection, treeData);
+      updateNodes(r.nodes);
+      const filled = getTotalSec(r.nodes, treeData ?? { tree: [] });
+      if (r.engine === 'mock') {
+        setCompressNote({ tone: 'warning', text: `mock: 화면 안 계산(짧은 장면부터) ${fmtDuration(filled)} / 목표 ${targetLabel}` });
+        return;
+      }
+      const parts = [
+        `AI 선택(${r.engine === 'ai' ? 'AI 점수' : '규칙 점수'}): 장면 ${r.onIds.length}개 켬`,
+        `고른 장면 ${fmtDuration(filled)} / 목표 ${targetLabel}`,
+        r.planSec != null ? `서버 예상 결과 ${fmtDuration(r.planSec)}` : null,
+        r.excludedByLock ? `꼭 빼기 ${r.excludedByLock}개는 서버 계산 뒤 화면에서 껐어요` : null,
+        !r.userPrompt ? '편집 의도 없음(재미·정보·감정 위주)' : null,
+      ].filter(Boolean);
+      const warn = r.warnings.length > 0 || r.engine !== 'ai';
+      setCompressNote({
+        tone: warn ? 'warning' : 'muted',
+        text: parts.join(' · ') + (r.warnings.length ? ` · ⚠ ${r.warnings.join(' / ')}` : ''),
+      });
+    } catch (e) {
+      setCompressNote({ tone: 'danger', text: `AI 선택을 하지 못했어요 (${e.message}). 선택은 바뀌지 않았어요.` });
     } finally {
       setAiLoading(false);
     }
@@ -170,7 +189,10 @@ export default function StructureEditor() {
           onSceneClick={handleTimelineSceneClick}
           info={
             compressNote
-              ? <span className="lb" style={{ color: 'var(--color-warning)' }}>{compressNote}</span>
+              ? <span className="lb" title={compressNote.text}
+                      style={{ color: compressNote.tone === 'muted' ? undefined : `var(--color-${compressNote.tone})` }}>
+                  {compressNote.text}
+                </span>
               : treeNote && breadcrumb.length === 0
               ? <span className="lb" style={{ color: 'var(--color-warning)' }}>{treeNote}</span>
               : breadcrumb.length > 0
@@ -179,10 +201,12 @@ export default function StructureEditor() {
           }
           actions={
             <>
-              <button onClick={handleAICompress} disabled={aiLoading}>
-                {aiLoading ? 'AI 분석 중…' : 'AI로 목표 분량 채우기'}
+              <button onClick={handleAICompress} disabled={aiLoading || !targetSec || !treeData}
+                      title={!targetSec ? 'S2에서 목표 분량을 정하세요' : '서버가 편집 의도·목표 분량·꼭 넣기 잠금으로 장면을 골라요 (Gemini 사용)'}>
+                {aiLoading ? 'AI가 장면을 고르는 중…' : 'AI로 목표 분량 채우기'}
               </button>
-              <button className="btn-primary" onClick={USE_MOCK ? () => transition('START_RENDER') : prepareRender}>렌더 →</button>
+              <button className="btn-primary" disabled={aiLoading}
+                      onClick={USE_MOCK ? () => transition('START_RENDER') : prepareRender}>렌더 →</button>
             </>
           }
         />

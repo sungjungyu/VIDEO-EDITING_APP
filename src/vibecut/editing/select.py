@@ -4,7 +4,8 @@
     말 비트  : 남는 말 비중, 강조할 말, 사용자 요청 단어 일치, 처음·끝 위치
     B롤 비트 : 화면 품질(선명·노출·안정, 모르면 보통) + 요청 단어 일치 (장면 설명 기준)
     중복     : 앞에서 고른 것과 같은 내용(글자 2개 묶음 유사도 ≥ REDUNDANT)을 말하는 비트는 점수를 깎는다
-    Gemini를 쓸 수 있으면 비트마다 점수·꼭 넣기(must)·빼기(never)·이유를 받아 덮어쓴다 (분량은 묻지 않는다)
+    Gemini를 쓸 수 있으면 비트마다 점수·꼭 넣기(must)·빼기(never)를 받아 덮어쓴다 (분량·이유는 묻지 않는다.
+    이유는 규칙 설명 + AI 점수로 만든다)
 
 분량 맞추기 (fit_duration) — 0/1 배낭 문제를 0.1초 단위 동적계획법으로 푼다 (예전 greedy 대체)
     가치  = Σ 점수 × 실제로 남는 길이 − μ·|결과 길이 − 목표|·평균 점수
@@ -41,6 +42,7 @@ UNIT = 0.1               # 동적계획법 시간 단위 (초)
 MU = 2.0                 # 목표에서 1초 벗어날 때의 손해 (평균 점수 1초의 몇 배인가 — 클수록 목표에 딱 맞춘다)
 BROLL_SHARE = 0.25       # B롤은 목표 길이의 이 비율까지만
 REDUNDANT = 0.6          # 이 이상 비슷한 말 비트는 중복으로 본다
+SCORE_MAX_OUTPUT = 32768 # 장면 점수 호출만: 1시간 영상(Beat 527개)도 한 번에 (기본 8,192로는 응답이 잘렸다)
 
 
 def _strip_josa(word: str) -> str:
@@ -167,11 +169,11 @@ def _penalize_repeats(speech: list[Beat], texts: dict[str, str], scores: dict[st
 
 
 class ScoreItem(BaseModel):
+    """장면 점수 응답 한 줄. 이유(reason)는 받지 않는다: 1시간 영상(Beat 500여 개)에서 출력이 상한을 넘었다 (12-04)"""
     id: str
     score: float
     must: bool
     never: bool
-    reason: str
 
 
 class ScoreResponse(BaseModel):
@@ -199,8 +201,7 @@ def build_prompt(beats: list[Beat], analysis: Analysis, decisions: dict[str, Lin
 - 풍경 장면은 말 사이 분위기 전환용이다. 장소가 바뀌는 곳이나 볼거리가 있는 곳을 높게.
 - must: 요청상 꼭 넣어야 하는 장면만 true.
 - never: 요청에서 빼 달라고 한 내용(사람·장소·주제)이 있는 장면만 true.
-- reason: 20자 이내 한국어 한 줄.
-- 모든 장면 id를 빠짐없이 돌려준다.
+- 모든 장면 id를 빠짐없이 돌려준다. 이유는 쓰지 않는다 (id, score, must, never만).
 
 [장면 목록] id | 클립 시각 | 종류 | 장소 | 내용
 {chr(10).join(rows)}
@@ -288,12 +289,22 @@ def select_beats(analysis: Analysis, clips: dict[str, ClipInfo], plan: EditPlan,
     if client is not None:
         try:
             data = client.generate_json(build_prompt(beats, analysis, decisions, user_prompt, target_sec, profile),
-                                        ScoreResponse, purpose="장면 점수", temperature=0.2)
+                                        ScoreResponse, purpose="장면 점수", temperature=0.2,
+                                        max_output_tokens=SCORE_MAX_OUTPUT)
+            got = 0
             for item in data.get("scores", []):
-                if item["id"] in scores:
-                    scores[item["id"]] = {"score": max(0.0, min(1.0, float(item["score"]))),
-                                          "must": bool(item["must"]), "never": bool(item["never"]),
-                                          "reason": str(item["reason"])[:60]}
+                rule = scores.get(item["id"])
+                if rule is None:
+                    continue
+                ai = max(0.0, min(1.0, float(item["score"])))
+                must, never = bool(item["must"]), bool(item["never"]) or rule["never"]
+                # 이유는 AI가 주지 않는다: 규칙 설명에 AI 점수·꼭 넣기/빼기를 붙인다 (S4 "AI 선택 이유")
+                mark = " · 요청상 꼭 넣기" if must else " · 요청상 빼기" if never else ""
+                scores[item["id"]] = {"score": ai, "must": must, "never": never,
+                                      "reason": f"AI 점수 {ai:.2f}{mark} · {rule['reason']}"[:60]}
+                got += 1
+            if got < len(scores):
+                warnings.append(f"AI가 장면 {len(scores) - got}개의 점수를 빠뜨려 그 장면은 규칙 점수로 골랐습니다.")
             engine = "ai"
         except AIUnavailable:
             pass

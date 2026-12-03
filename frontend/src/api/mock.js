@@ -8,7 +8,7 @@ import selectionData       from '../mock/selection.json';
 import progressAnalyzing   from '../mock/progress_analyzing.json';
 import progressRendering   from '../mock/progress_rendering.json';
 import resultData          from '../mock/result.json';
-import { computeAutoCompress } from '../logic/selection.js';
+import { applyAISelection, computeAutoCompress } from '../logic/selection.js';
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,6 +58,13 @@ export async function reorderClips(clips)             { return clips; }
 export async function startAnalysis()          { return { job_id: 'mock' }; }
 export async function getJob()                 { return { status: 'done', progress: 100 }; }
 export async function getAnalysis()            { return null; }   // mock S3는 progress 데이터의 stats를 쓴다
+// mock: 서버가 없으므로 예전 화면 안 계산(짧은 장면부터)으로 흉내 낸다. engine 'mock'
+export async function selectAuto(selection, treeData) {
+  const result = await autoCompress(selection, treeData);
+  const nodes = applyAISelection(selection.nodes ?? {}, result);
+  const onIds = Object.keys(nodes).filter(id => nodes[id]?.state === 'on');
+  return { nodes, onIds, excludedByLock: 0, uncovered: 0, engine: 'mock', warnings: [], planSec: null, userPrompt: '' };
+}
 export function clipProxyUrl()                 { return null; }   // mock S4 상세는 자리표시 그림
 // mock: 렌더 연결 없음 (새 틀에서 열리기만)
 export async function savePlanRanges()         { return { plan: { duration: 0, warnings: [] }, issues: [] }; }

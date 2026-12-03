@@ -2,6 +2,7 @@
 // 함수 이름과 반환 모양은 mock.js와 같다. S4 트리는 서버 규칙 트리, 선택·렌더는 Phase 2·3에서 연결하고 지금은 화면·mock.
 import * as mock from './mock.js';
 import { adaptTree, defaultSelection } from '../utils/adaptTree.js';
+import { applyServerSelection, beatToScene, flatScenes, lockedBeatIds } from '../utils/beatMap.js';
 
 const BASE = '/api';
 const PROJECT_ID_KEY = 'vibecut_server_project_id';
@@ -246,7 +247,30 @@ export async function saveSelection(data) {
   try { localStorage.setItem(selectionKey(), JSON.stringify(data)); } catch { /* 저장 못 해도 화면은 계속 */ }
 }
 
-export const autoCompress      = mock.autoCompress;   // 화면 안 계산 (greedy). 서버 DP 선택은 다음 단계
+export const autoCompress      = mock.autoCompress;   // 예전 화면 안 계산 (greedy). S4 버튼은 selectAuto(서버)를 쓴다
+
+/**
+ * AI로 목표 분량 채우기 (12-04): 서버 POST /select mode=auto (Gemini 장면 점수 + 동적계획법, 목표 ±5%).
+ * 보내는 것: S2 한 줄 설명·편집 의도(user_prompt), 목표 분량, 꼭 넣기 잠금(L4 → Beat id).
+ * 서버는 Beat 단위로 고르므로 결과를 L4 켜기/끄기로 옮긴다 (utils/beatMap.js). 꼭 빼기는 서버에 보낼 자리가 없어 화면에서 끈다.
+ * → { nodes, onIds, excludedByLock, uncovered, engine('ai'|'rule'), warnings, planSec(서버 예상 결과 초), userPrompt }
+ */
+export async function selectAuto(selection, treeData) {
+  const pid = storedProjectId();
+  const analysis = await getAnalysis();
+  const sceneOf = beatToScene(analysis.beats, flatScenes(treeData?.tree));
+  let req = {};
+  try { req = JSON.parse(localStorage.getItem('vibecut_project') ?? '{}').request ?? {}; } catch { /* 없음 */ }
+  const userPrompt = [req.one_line, req.intent].map(s => (s ?? '').trim()).filter(Boolean).join('\n');
+  const view = await request('POST', `/projects/${pid}/select`, {
+    mode: 'auto', target_sec: selection.target_sec, user_prompt: userPrompt,
+    locked_ids: lockedBeatIds(analysis.beats, sceneOf, selection.nodes),
+  });
+  const picked = view.plan?.selection ?? {};
+  const applied = applyServerSelection(selection.nodes, analysis.beats, sceneOf, picked.beat_ids, picked.reasons);
+  return { ...applied, engine: view.engine, warnings: view.warnings ?? [], planSec: view.plan?.duration ?? null,
+           userPrompt };
+}
 
 // ── Phase 3에서 실제 API로 바꿀 것들: 지금은 mock 그대로 ──
 export const getJudgmentRules  = mock.getJudgmentRules;

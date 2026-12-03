@@ -18,6 +18,7 @@ export const getProgress       = (...a) => api.getProgress(...a);
 export const getSelection      = (...a) => api.getSelection(...a);
 export const saveSelection     = (...a) => api.saveSelection(...a);
 export const autoCompress      = (...a) => api.autoCompress(...a);
+export const selectAuto        = (...a) => api.selectAuto(...a);
 
 export const ensureProject     = (...a) => api.ensureProject(...a);
 export const checkProject      = (...a) => api.checkProject(...a);
